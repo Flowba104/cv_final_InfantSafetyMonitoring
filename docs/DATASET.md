@@ -41,9 +41,6 @@ E:/Datasets/AIR400   E:/Datasets/AIR125   E:/Models
 2. **재배포 금지**: 영상·HDF5·프레임·crop을 git 저장소(public)를 포함한 어디에도 올리지 않음. 외부 API·웹 서비스에 업로드하지 않음
 3. **인용**: 보고서와 발표에 Song et al., WACV 2026 (arXiv:2512.06888)을 인용. AIR-125 원 논문(Manne et al.)도 함께 인용
 4. **시각 자료**: 보고서와 발표에는 블러 처리한 이미지와 신호 그래프만 사용. 원본 프레임이나 얼굴은 쓰지 않음
-5. 저자에게 데이터 이용 조건을 문의 중 (초안: 아래 "저자 문의"). 답장을 받으면 이 절을 갱신
-
-**저자 문의**: 2026-12-11에 초안을 작성했고, 사용자가 직접 발송함. 발송일과 답변은 여기 기록
 
 ### 실제 구조 (AIR-125) — 초안, 2026-12-11 확인
 확인 방법: `scripts/inspect_dataset.py E:/Datasets/AIR125 --max-videos 5 --max-h5 5` (→ `outputs/logs/inspect_AIR125.md`)

@@ -18,7 +18,7 @@
   - 경로 E: 전환 (D007), Python 3.11.9 venv `E:/Environments/ism`
   - GitHub: Flowba104/cv_final_InfantSafetyMonitoring, 라벨·milestone, 이슈 #1~#8
 - Phase 1 (2026-12-11, 브랜치 `data/5-air125-download`, #4·#5)
-  - 이용 조건: 데이터 라이선스가 명시되지 않음 → 비상업·재배포 금지·인용·블러/그래프만 쓰는 조건으로 사용자 승인. 저자 문의 메일 초안 작성 (사용자가 발송)
+  - 이용 조건: 데이터 라이선스가 명시되지 않음 → 비상업·재배포 금지·인용·블러/그래프만 쓰는 조건으로 사용자 승인
   - AIR_125.zip 다운로드 (992,984,589 B, sha256 기록, CRC OK), `E:/Datasets/AIR125/AIR_125`에 압축 해제
   - dev = air125/S01~S05, 영상 99개 (IR 74 @10fps / RGB 25 @15fps). S06~S08은 유튜브 링크라 제외 (D008)
   - test = air400/S01~S10, 라벨 쌍 275개, 미다운로드 (D009, `configs/splits.yaml`)
