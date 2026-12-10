@@ -47,3 +47,9 @@
 - **결과는 항상 RGB/IR을 분리해서 보고한다** (전체 수치와 함께 IR, RGB 각각). dev는 IR 75%, test는 논문 기준 IR 91.5%라서 합친 수치만으로는 두 세트를 비교할 수 없음
 - **B안(AIR-400 피험자 일부를 dev로 옮기는 것)은 test 지표를 보기 전에만 허용한다.** test를 한 번이라도 평가한 뒤에는 split을 바꾸지 않음
 - 대안: A안 = 지금 구성 (채택, IR이 dev에 부족하지 않음). B안 = dev와 test의 영상 특성 차이가 드러나면 air400/S01, S03(30개)을 dev로 이동
+
+### D010 · 2026-12-11 · PR 기본 merge 방식은 merge commit
+- 결정: `gh pr merge <N> --merge --delete-branch`. squash나 rebase는 사용자가 지시할 때만 쓴다
+- 이유: 이슈 번호가 붙은 작은 커밋(`feat: ... (#N)`)을 main 이력에 그대로 남겨서 실험·결정과 커밋을 추적하기 쉽게 하고, PR 경계는 merge 커밋으로 구분한다
+- 대안: squash merge → 이력은 깔끔하지만 PR 안의 단계별 커밋(이용 조건 기록, split 결정 등)이 하나로 합쳐짐
+- 첫 적용: PR #9 (`2c9f9ca`)
