@@ -64,7 +64,7 @@ python experiments/exp001_xxx.py                # 실험 실행
    - PR 본문: 변경 요약 / 테스트 결과(실제 실행 출력) / 관련 문서 변경 / `Closes #N`
    - 실험 이슈는 결과 수치와 그림 경로를 이슈 코멘트로 남긴다
    - push 전에 매번 `git ls-files | Select-String '\.(mp4|avi|hdf5|h5|pt|pth|npy|zip)$'` → 출력이 비어 있어야 push
-   - feature 브랜치 push와 PR 생성은 자동으로 한다. main merge는 사용자 승인 후에만 한다. main 직접 push는 금지한다 (최초 커밋 1회만 예외)
+   - feature 브랜치 push와 PR 생성은 자동으로 한다. main merge는 사용자 승인 후에만 하고, 기본 방식은 merge commit(`gh pr merge --merge`)이다. main 직접 push는 금지한다 (최초 커밋 1회만 예외)
 
 ## 8. 문서 갱신 규칙
 | 언제 | 갱신할 문서 |

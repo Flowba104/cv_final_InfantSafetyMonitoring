@@ -95,7 +95,17 @@ gh issue comment <N> --body-file <comment.md>
 
 ## 7. main merge: 사용자 승인 후에만
 - PR 링크와 테스트 결과를 보여주고 "merge할까요?"라고 묻는다
-- 승인을 받으면 `gh pr merge <N> --squash --delete-branch`로 merge하고 `git switch main; git pull`
+- **기본 방식은 merge commit** (`--merge`). squash나 rebase는 사용자가 따로 지시할 때만 쓴다 (D010)
+  - 이유: 이슈 번호가 붙은 작은 커밋들을 main 이력에 그대로 남기고, PR 단위 경계는 merge 커밋으로 표시한다
+- 승인을 받으면 아래 순서로 진행한다. feature 브랜치에 있는 채로 merge하면 로컬 브랜치가 삭제되지 않으므로, 먼저 main으로 전환한다
+  ```powershell
+  git switch main
+  gh pr merge <N> --merge --delete-branch   # 원격 브랜치 삭제
+  git pull
+  git fetch --prune
+  git branch -d <브랜치>                     # 로컬 브랜치 삭제 (이미 지워졌으면 생략)
+  git log --oneline --graph -5              # merge 커밋 확인
+  ```
 - **main 브랜치에 직접 push하지 않는다** (예외는 저장소 최초 커밋 "Phase 0 스캐폴드" 1회뿐)
 
 ## 8. 마무리
