@@ -1,0 +1,5 @@
+# download_dataset.py 용 URL 목록 예시. 한 줄에 URL 하나.
+# 서버 readme.txt(이용약관) 확인 → 사용자 승인 → 실제 파일 URL 확인 후 작성.
+# 처음에는 데모 영상 + 피험자 1명 분량만 샘플로 받는다.
+#
+# https://coe.northeastern.edu/Research/AClab/AIR-400/<실제 경로 확인 후 작성>

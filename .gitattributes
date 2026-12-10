@@ -1,0 +1,18 @@
+# 텍스트는 저장소에 LF로 저장 (Windows/Codex/CI 간 줄바꿈 diff 방지)
+* text=auto eol=lf
+# PowerShell 스크립트는 CRLF
+*.ps1 text eol=crlf
+
+# 이미지
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.bmp binary
+# 영상
+*.mp4 binary
+*.avi binary
+*.mov binary
+*.mkv binary
+# 압축
+*.zip binary

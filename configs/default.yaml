@@ -1,0 +1,26 @@
+# 공통 설정 (git에 커밋됨). 개인 경로는 configs/local.yaml 에서 덮어쓴다.
+
+paths:
+  air400: null        # local.yaml 에서 지정
+  air125: null
+  models: null
+  outputs: outputs
+
+video:
+  step: 1             # 몇 프레임마다 처리할지
+  resize: null        # [width, height] 또는 null
+  gray: true
+
+respiration:
+  band_hz: [0.25, 1.5]   # 15~90 bpm. 영유아 정상 범위는 대략 20~60 bpm
+  window_s: 30
+  step_s: 1
+
+evaluation:
+  rr_tolerances_bpm: [1, 3, 5]
+  detection_iou: 0.5
+  center_error_px: 20
+  pck_alphas: [0.05, 0.1, 0.2]
+  event_tolerance_s: 2.0
+
+seed: 42

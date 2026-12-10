@@ -1,0 +1,76 @@
+# METRICS — 성능 지표 정의
+
+구현: `src/ism/metrics/` · 검증: `tests/test_metrics.py` (손으로 계산한 정답과 비교)
+> 모든 수치는 기술 검증용이다. 의학적 진단 성능을 뜻하지 않는다.
+
+## 1. 호흡수 (Respiratory Rate, bpm) — `rate_errors`
+윈도우(기본 30초, 1초 간격)마다 예측 RR p와 GT RR g를 비교한다. GT가 파형이면 `windowed_rates`로 같은 윈도우의 RR 라벨을 만든다.
+
+| 지표 | 정의 | 해석 |
+|---|---|---|
+| MAE | mean\|p−g\| | **주 지표.** 평균적으로 몇 bpm 틀리는지 |
+| RMSE | √mean(p−g)² | 큰 오차에 민감. MAE보다 훨씬 크면 가끔 크게 틀린다는 뜻 |
+| MAPE | mean\|p−g\|/g ×100 | 아이마다 RR이 다를 때 상대 오차로 비교 |
+| Bias | mean(p−g) | 계통 오차 (+면 과대추정) |
+| Pearson r | corr(p, g) | 변화 추세를 따라가는지. 오차와는 별개 |
+| Acc@k | \|p−g\|≤k 비율 (k=1,3,5) | "3bpm 이내 맞춘 비율 87%"처럼 설명하기 쉬움 |
+| Coverage | 추정 성공 윈도우 비율 | 추정 실패(NaN)를 빼고 MAE만 좋게 보이는 걸 방지 |
+| Bland-Altman | bias ± 1.96·SD (LoA) | 측정법 일치도 분석의 표준 그래프 |
+
+## 2. 호흡 파형 — `waveform_correlation`, `spectral_snr_db`
+| 지표 | 정의 | 해석 |
+|---|---|---|
+| max\|r\| | ±max_lag 범위에서 정규화 상호상관 최대값 | 파형 모양이 닮았는지. 움직임 신호는 부호가 뒤집힐 수 있어 절댓값 사용 |
+| lag | 최대 상관일 때의 지연(초) | 처리 지연이나 동기화 문제 진단 |
+| SNR (dB) | (f₀±0.05Hz + 2f₀±0.05Hz 파워) / 대역 내 나머지 파워 | 신호 품질. ROI·필터 비교에 유용. rPPG 문헌의 SNR 정의를 따름 |
+
+## 3. 검출 — `iou`, `precision_recall_f1`, `average_precision`, `map_coco`, `count_errors`
+| 지표 | 정의 |
+|---|---|
+| IoU | 교집합/합집합 넓이 |
+| P / R / F1 | IoU ≥ 0.5로 매칭(높은 score부터 greedy, GT 하나당 매칭 1번) |
+| AP50 | PR 곡선 아래 면적 (all-point interpolation, VOC2010+) |
+| mAP@[.5:.95] | IoU 0.5~0.95 (0.05 간격) AP 평균 (COCO 방식) |
+| 인원 수 MAE / 과소계수 비율 | 프레임별 검출 수 vs 실제 아이 수. 다인원 낮잠 시나리오에서 "안 보이는 아이" 감지 |
+
+## 4. 추적 (단일 객체, OTB 방식) — `tracking_metrics`
+| 지표 | 정의 |
+|---|---|
+| Success AUC | IoU 임계값 0~1에 대한 성공률 곡선 아래 면적 |
+| Success@0.5 | IoU>0.5 프레임 비율 |
+| Precision@20px | 중심 오차 ≤ 20px 프레임 비율 |
+| Lost ratio | 추적기가 대상을 놓친(None) 프레임 비율 |
+| Failure count | 성공→실패로 넘어간 횟수 (재검출 필요 횟수) |
+
+## 5. 자세 추정 — `keypoint_metrics`
+| 지표 | 정의 |
+|---|---|
+| PCK@α | 관절 오차 ≤ α × 기준길이(기본: GT 관절 bbox 대각선) 비율 |
+| MPJPE | 평균 관절 위치 오차 (px) |
+| 관절별 PCK | 성인 모델이 영유아의 어느 관절에서 약한지 확인 |
+
+## 6. 이상 경보 — `frame_metrics`, `event_metrics`
+모니터링은 "사건을 놓치지 않는 것"과 "헛경보가 적은 것"이 둘 다 중요하다.
+
+| 지표 | 정의 | 왜 필요한가 |
+|---|---|---|
+| Frame P/R/F1/Specificity | 프레임 단위 혼동행렬 | 기본 분류 성능 |
+| Event recall | GT 사건 중 경보가 한 번이라도 울린 비율 | **놓친 위험 사건 수** |
+| Event precision | 경보 구간 중 실제 사건과 겹친 비율 | |
+| 시간당 오경보 | 오경보 수 / 영상 시간(h) | 보호자 피로도. 실사용성의 핵심 |
+| 감지 지연 | 사건 시작 → 첫 경보까지 시간 (mean/median/max) | 늦은 경보는 의미 없음 |
+| tolerance_s | 경계 허용 오차 | 라벨 경계의 애매함을 흡수 |
+
+> AIR-400에는 이상 상황 GT가 없다. 경보 지표를 쓰려면 소량을 직접 라벨링하거나(방법을 DATASET.md에 기록), 합성 시나리오(예: 영상 일부 구간을 정지 프레임으로 대체해서 "무동작" 만들기)를 쓰고 그 사실을 보고서에 명시한다.
+
+## 7. 처리 속도 — `LatencyRecorder`, `summarize_latency`
+| 지표 | 정의 |
+|---|---|
+| Throughput FPS | 1000 / 평균 처리시간(ms) |
+| p50 / p95 / p99 지연 | 프레임 처리시간 분위수. 실시간성은 평균보다 p95로 판단 |
+| Realtime factor | throughput / 입력 FPS. 1 이상이면 실시간 처리 가능 |
+
+## 집계 규칙
+- **피험자 단위로 먼저 평균**을 낸 뒤 전체 평균 ± 표준편차를 낸다
+- 개발용과 평가용 피험자를 분리한다 (같은 아이가 양쪽에 들어가지 않게)
+- 결과 저장: `save_metrics(exp_id, metrics, params)` → `outputs/metrics/<id>.json`, `summary.csv`
