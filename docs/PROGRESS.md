@@ -42,6 +42,13 @@
   - exp000 (laptop-MX250): 480x270 RTF 2.0~2.9, 960x540 RTF 0.54~0.80 (D013 보강)
   - 문서: DATASET 구조 확정·한계 6개, DECISIONS D011~D014, EXPERIMENTS, #12·#13 메모
 
+## ⏯ 재개 방법 (2026-12-11 14:40, 노트북 종료 전, 마감 23:00, D018 축소 범위)
+- 브랜치: `feat/12-roi`(PR #15 draft, Step 3) ← `exp/13-rr-estimation`(PR #16 draft, Step 4, 지금 작업 브랜치)
+- ROI 검출 68/99 완료, 캐시 `D:/Cache/ism/roi/*.json`. 다시 실행하면 캐시된 클립은 건너뜀 (남은 31개 약 35분):
+  `$env:YOLO_CONFIG_DIR='D:\Cache\ultralytics'; python -u experiments/exp001_roi_detection.py > D:/Cache/tmp/exp001.log`
+- 그다음: `python scripts/make_roi_review.py` (검수 15개 → 사용자 ok/ng) → `python scripts/extract_motion.py` (30~50분) → `python experiments/exp002_rr_experiments.py` → `--final` (S05 1회) → 문서
+- 승인 대기: streamlit 설치(약 60 MB), 피크 prominence를 S01~S04로 정하는 5번째 파라미터 추가 여부
+
 ## 다음 작업
 1. **Step 3 (#12, 브랜치 `feat/12-roi`)**: YOLO body/face 검출 → torso ROI·배경 ROI (`src/ism/detection/roi.py`), dev 99개 검출률, 육안 검수(overlay는 사용자만 봄), 2 s 잡음이 배경 ROI에도 있는지 (#12 배경 메모)
 2. **Step 4 (#13)**: FFT(A) vs 피크 간격(B), `rate_errors` + `breath_matching`, 480x270 vs 960x540 → D013 확정. **flow는 ROI crop에만 계산 → 해상도별 시간 재측정** (#13 ROI crop 메모), 배경 빼기 보정 후보
