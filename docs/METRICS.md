@@ -4,7 +4,14 @@
 > 모든 수치는 기술 검증용이다. 의학적 진단 성능을 뜻하지 않는다.
 
 ## 1. 호흡수 (Respiratory Rate, bpm) — `rate_errors`
-윈도우(기본 30초, 1초 간격)마다 예측 RR p와 GT RR g를 비교한다. GT가 파형이면 `windowed_rates`로 같은 윈도우의 RR 라벨을 만든다.
+윈도우(기본 30초, 1초 간격)마다 예측 RR p와 GT RR g를 비교한다.
+
+**AIR GT 호흡수 (D012) — `windowed_rates_from_events`**
+- 창 안 impulse 프레임 번호 f₁<…<f_k 에 대해 `RR_gt = 60·fps / mean(diff(f)) = 60·fps·(k−1)/(f_k−f₁)`
+- 창 안 impulse가 **2개 미만이면 NaN** → `rate_errors`의 n_windows에서 빠진다 (GT가 없는 창)
+- 창 범위 start ≤ f < start+win, 창 위치는 `windowed_rates`와 동일 (예측과 같은 창)
+- 기각한 대안: 창 안 impulse 개수 × 60/창 길이 → 30 s 창에서 숨 1개 = 2 bpm 단위로 양자화(±2 bpm 오차가 GT에 섞임)
+- GT가 파형만 있으면 `windowed_rates`(FFT 피크)로 RR 라벨을 만든다
 
 | 지표 | 정의 | 해석 |
 |---|---|---|
@@ -16,6 +23,17 @@
 | Acc@k | \|p−g\|≤k 비율 (k=1,3,5) | "3bpm 이내 맞춘 비율 87%"처럼 설명하기 쉬움 |
 | Coverage | 추정 성공 윈도우 비율 | 추정 실패(NaN)를 빼고 MAE만 좋게 보이는 걸 방지 |
 | Bland-Altman | bias ± 1.96·SD (LoA) | 측정법 일치도 분석의 표준 그래프 |
+
+### 숨 단위 매칭 — `breath_matching`
+RR이 맞아도 숨 하나하나의 시점은 틀릴 수 있다. 예측 숨 시점(피크 등)과 GT impulse 시점을 |Δt| ≤ tol 안에서 1:1로 짝짓는다 (가까운 쌍부터 greedy).
+
+| 지표 | 정의 | 해석 |
+|---|---|---|
+| Precision / Recall / F1 | TP = 매칭 수, FP = 남은 예측, FN = 남은 GT | Recall이 낮으면 숨을 놓침, Precision이 낮으면 잡음 피크를 숨으로 셈 |
+| mean\|Δt\| | 매칭된 쌍의 평균 시간 오차(s) | 숨 시점 정확도 |
+| mean Δt | pred − gt 평균 (s) | 계통 지연 (+면 예측이 늦음) |
+- tol_s 기본 0.5 s = 영유아 RR 상한 60 bpm(간격 1 s)의 절반. 그래서 한 예측이 이웃한 GT 두 개에 동시에 가까울 수 없다
+- 예측 쪽 숨 시점이 있는 방식(피크 간격 방식, #13 (B))에서만 계산한다
 
 ## 2. 호흡 파형 — `waveform_correlation`, `spectral_snr_db`
 | 지표 | 정의 | 해석 |

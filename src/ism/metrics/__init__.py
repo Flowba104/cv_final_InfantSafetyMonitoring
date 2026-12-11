@@ -3,8 +3,8 @@ from .detection import average_precision, count_errors, iou, iou_matrix, map_coc
 from .events import event_metrics, frame_metrics, to_segments
 from .pose import keypoint_metrics
 from .report import save_metrics
-from .respiration import (bland_altman, estimate_rate_fft, rate_errors, spectral_snr_db,
-                          waveform_correlation, windowed_rates)
+from .respiration import (bland_altman, breath_matching, estimate_rate_fft, rate_errors, spectral_snr_db,
+                          waveform_correlation, windowed_rates, windowed_rates_from_events)
 from .runtime import LatencyRecorder, summarize_latency
 from .tracking import tracking_metrics
 

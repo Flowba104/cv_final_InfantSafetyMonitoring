@@ -4,14 +4,48 @@ import math
 import numpy as np
 import pytest
 
-from ism.metrics import (average_precision, bland_altman, count_errors, estimate_rate_fft,
+from ism.metrics import (average_precision, bland_altman, breath_matching, count_errors, estimate_rate_fft,
                          event_metrics, frame_metrics, iou, keypoint_metrics, map_coco,
                          precision_recall_f1, rate_errors, save_metrics, spectral_snr_db,
                          summarize_latency, to_segments, tracking_metrics, waveform_correlation,
-                         windowed_rates)
+                         windowed_rates, windowed_rates_from_events)
 
 
 # ---------------- respiration ----------------
+def test_windowed_rates_from_events_d012():
+    fs = 10.0
+    # 창 10 s(100프레임), step 5 s. 이벤트: 0~50 프레임은 2 s 간격(30 bpm), 이후 4 s 간격(15 bpm)
+    ev = [0, 20, 40, 60, 100, 140, 180]
+    c, r = windowed_rates_from_events(ev, fs, n_samples=200, win_s=10, step_s=5)
+    assert c.tolist() == pytest.approx([5.0, 10.0, 15.0])            # 시작 0, 50, 100프레임
+    # 창[0,100): 0,20,40,60 → 60·10·3/60 = 30 bpm
+    # 창[50,150): 60,100,140 → 60·10·2/80 = 15 bpm
+    # 창[100,200): 100,140,180 → 15 bpm
+    assert r.tolist() == pytest.approx([30.0, 15.0, 15.0])
+    # 이벤트 1개뿐인 창 → NaN, 끝 경계(start+win)는 포함하지 않음
+    c, r = windowed_rates_from_events([5, 100], fs, n_samples=200, win_s=10, step_s=10)
+    assert np.isnan(r).all()
+    # 개수 방식이면 2 bpm 단위로만 나오지만, 간격 방식은 연속값: 2.1 s 간격 → 28.571 bpm
+    c, r = windowed_rates_from_events(np.arange(0, 300, 21), fs, n_samples=300, win_s=30, step_s=1)
+    assert r[0] == pytest.approx(60 / 2.1)
+
+
+def test_breath_matching():
+    gt = [1.0, 2.0, 3.0, 4.0]
+    pred = [1.1, 2.4, 2.6, 5.0]   # 1.1↔1.0, 2.4↔2.0(0.4) vs 2.6↔3.0(0.4) 둘 다 tol 안, 5.0은 4.0과 1.0 차이 → FP
+    m = breath_matching(pred, gt, tol_s=0.5)
+    assert (m["tp"], m["fp"], m["fn"]) == (3, 1, 1)
+    assert m["precision"] == pytest.approx(0.75) and m["recall"] == pytest.approx(0.75)
+    assert m["f1"] == pytest.approx(0.75)
+    assert m["mean_abs_dt_s"] == pytest.approx((0.1 + 0.4 + 0.4) / 3)
+    # 하나의 예측은 GT 하나에만 매칭된다
+    m = breath_matching([2.0], [1.8, 2.1], tol_s=0.5)
+    assert (m["tp"], m["fp"], m["fn"]) == (1, 0, 1) and m["mean_dt_s"] == pytest.approx(-0.1)
+    # 예측이 없으면 recall 0, precision NaN
+    m = breath_matching([], gt)
+    assert m["recall"] == 0 and math.isnan(m["precision"]) and m["f1"] == 0
+
+
 def test_rate_errors_basic():
     m = rate_errors([30, 42, np.nan, 50], [32, 40, 35, 50])
     assert m["n_windows"] == 4 and m["n_valid"] == 3
