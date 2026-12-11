@@ -27,17 +27,23 @@
 - Step 2 재시작 (2026-12-11, 노트북, 브랜치 `feat/7-air-loader-gt`를 main에서 새로 만듦)
   - 데스크톱에서 진행한 Step 2 브랜치는 push되지 않아 유실 → **노트북에서 다시 구현**하기로 결정
   - ⚠️ **데스크톱에 남은 옛 `feat/7-air-loader-gt`는 절대 push하지 않는다. 데스크톱을 켜면 로컬 브랜치를 삭제**(`git branch -D`)하고 origin에서 다시 받는다
-  - 복원 근거: D012(GT = impulse 간격 기반)·D013(해상도 후보)·수치는 이슈 #12, #13 코멘트
-  - 노트북 환경: E: 없음, C: 여유 2.7 GB → 데이터·venv·캐시는 D: (`configs/local.yaml`)
+  - 복원 근거와 출처 (이슈 코멘트와 대조함)
+    - **D012 GT 호흡수 정의 (확정, 출처: 사용자 확인)**: `RR_gt = 60·fps / mean(diff(창 안 impulse 프레임 번호))`, 창 안 impulse가 2개 미만이면 NaN. "창 안 impulse 개수 × 60/창 길이" 방식은 **±2 bpm 양자화 문제로 기각**(30 s 창에서 숨 1개 차이 = 2 bpm). 이슈 #13 코멘트에는 "impulse 간격 기반(D012)"이라는 이름만 있고 식·NaN 규칙·기각 사유는 없음
+    - **D013 처리 해상도 후보**: 480x270, 960x540 (#12 코멘트). exp000 속도 + Step 4 정확도로 확정 예정 (#13)
+    - **#12 코멘트 수치 (데스크톱, 노트북에서 재확인 대상)**: `check_gt_vs_motion.py`(240x135, 중앙 평균 flow_y)에서 RGB air125/S01/001·S01/007 움직임 FFT 피크 60.0~60.1 bpm (GT 23.8, 19.9 bpm) → GOP 의심. dev GT 호흡수 최대 42.7 bpm
+    - **#13 코멘트**: 예측 RR을 FFT 방식 vs 피크 간격 방식으로 비교, `breath_matching` F1, 불규칙·긴 호흡 간격 예: S02/008
+  - 노트북 환경 (laptop-MX250): E: 없음, C: 여유 2.7 GB → Python 3.11.9 `D:/Python311`, venv `D:/Environments/ism`, 캐시 `D:/Cache/*` (setx, #2 노트북분), 데이터 `D:/Datasets/AIR125` (sha256 일치, CRC OK, 234개 압축 해제), pytest 21 passed
 
-## 다음 작업 (Step 2: 로더 + GT 동기화 검증, #6 → #7 → #8)
-1. **#6 구조 확정**: 피험자별 영상과 HDF5를 더 확인하고, DATASET.md "실제 구조" 초안을 확정
-   - ① **`impulse`가 숨 한 번마다 찍히는 마커인지 확인**: 영상 1~2개에서 `respiration` 파형과 그 피크, `impulse=1` 위치를 겹쳐 그림 (`outputs/figures/`). 맞으면 **GT 호흡수 = 창(window) 안의 impulse 개수 → BPM**으로 정의하고 `docs/METRICS.md`, DECISIONS에 기록
-   - `filename` key 값이 영상 파일명과 맞는지 확인
-2. **#7 로더**: `src/ism/io/`에 AIR-125 로더 (영상 + HDF5, fps는 영상 기준, RGB/IR 판정 포함) + 합성 데이터 테스트. OpenCV 5.x VideoCapture 동작 확인
-3. **#8 시각화**: 영상 1개의 프레임 차분 신호와 GT 파형을 같은 시간축에 그림 (IR 1개, RGB 1개)
-4. **Flow 처리 해상도 결정 (Step 4 전에)**: 1080p 원본과 축소본(예: 960x540, 480x270)에서 Farneback 처리 시간(ms/frame)을 `ism.metrics` runtime으로 측정 → 정확도·속도를 고려해 해상도를 정하고 DECISIONS에 기록
-- 남은 Phase 0: #2 캐시 환경변수 setx (사용자 확인 필요), #3 프로젝트 방향·마감 결정
+## 다음 작업 (Step 2, 브랜치 `feat/7-air-loader-gt`, PR #14, #6·#7·#8)
+1. **로더** (#7): `src/ism/io/`에 AIR-125 로더 (영상 + HDF5, fps는 영상 기준, RGB/IR 판정) + 합성 데이터 테스트. `filename` key와 영상 파일명 일치, 프레임 수 = GT 길이 확인
+2. **GT 분석** (#6): D012 정의는 확정. impulse와 `respiration` 피크 관계를 노트북에서 다시 확인하고, dev 99개의 GT RR 수치(최대 42.7 등)를 재확인
+3. **통계**: 창별 RR_gt 분포, **15 bpm 미만 창 비율**, **긴 호흡 간격(impulse 간격 > 3/4/5 s) 횟수·비율**(클립·피험자·IR/RGB별)
+4. **`breath_matching` 지표**: 예측 숨 시점 vs GT impulse를 허용 오차 안에서 1:1 매칭 → P/R/F1, 평균 시간 오차. `ism.metrics` + `tests/test_metrics.py` + METRICS.md
+5. **동기 시각화** (#8): 움직임 신호와 GT 파형·impulse를 같은 시간축에 (IR 1, RGB 1), `outputs/figures/sig_step2_*`
+6. **해상도 벤치마크** (exp000): Farneback ms/frame, 원본·960x540·480x270, **laptop-MX250 기준으로 기록**
+7. **문서**: DATASET(구조 확정·한계), DECISIONS(D011~), METRICS, EXPERIMENTS, PROGRESS
+8. **Step 3·4 이슈 메모**: #12 GOP 60 bpm 확인(재현 결과), #13 FFT vs 피크 간격 비교(통계 결과 반영)
+- 남은 Phase 0: #2 데스크톱 쪽 캐시 환경변수(E:), #3 프로젝트 방향·마감 결정
 
 ## 사용자 결정 필요
 - 프로젝트 방향: (A) AIR-400 호흡 추정을 정량 핵심 실험 + 다인원/자세는 정성 데모, (B) 다인원 낮잠 모니터링 메인 + 평가 데이터 별도 확보
