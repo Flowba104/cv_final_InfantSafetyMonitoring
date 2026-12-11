@@ -63,3 +63,25 @@ def event_metrics(pred, gt, fps: float, tolerance_s: float = 0.0) -> dict:
         "median_latency_s": float(np.median(latencies)) if latencies else float("nan"),
         "max_latency_s": float(np.max(latencies)) if latencies else float("nan"),
     }
+
+
+def event_cases(pred, gt, fps: float, tolerance_s: float = 0.0) -> list[dict]:
+    """`event_metrics`와 같은 규칙으로 사건을 하나씩 나열 (앱 Alert Cases 탭, 사례 분석용).
+
+    - kind "detected": GT 사건 구간(+ 뒤로 tolerance) 안에 경보가 켜짐. latency_s = 사건 시작 → 첫 경보
+    - kind "missed":   GT 사건인데 경보가 한 번도 안 켜짐
+    - kind "false_alarm": 어떤 GT 사건(± tolerance)과도 겹치지 않는 경보 구간
+    start/end는 프레임 (end exclusive). GT 사건이면 GT 구간, 헛경보면 경보 구간.
+    개수는 event_metrics의 detected_events / missed_events / false_alarms와 같다.
+    """
+    pred, gt = np.asarray(pred, bool).ravel(), np.asarray(gt, bool).ravel()
+    tol = int(round(tolerance_s * fps))
+    out = []
+    for s, e in to_segments(gt):
+        hits = np.where(pred[s:min(e + tol, pred.size)])[0]
+        out.append({"kind": "detected" if hits.size else "missed", "start": s, "end": e,
+                    "latency_s": float(hits[0] / fps) if hits.size else float("nan")})
+    for s, e in to_segments(pred):
+        if not gt[max(0, s - tol):min(gt.size, e + tol)].any():
+            out.append({"kind": "false_alarm", "start": s, "end": e, "latency_s": float("nan")})
+    return sorted(out, key=lambda d: d["start"])

@@ -1,17 +1,18 @@
-"""영유아 호흡 움직임 모니터링 데모 (Step 4~5, #13). 학술·기술 검증용 프로토타입이며 의료기기가 아니다.
+"""Infant Safety Monitoring 데모 앱 (Step 4~5, #13 #18 #21). 학술·기술 검증용 프로토타입이며 의료기기가 아니다.
 
     streamlit run app/streamlit_app.py
     (다른 설정 파일: 환경변수 ISM_LOCAL_CONFIG=<local.yaml 경로>)
 
-탭 4개, 신호는 캐시만 읽는다 (계산은 미리 해 둠):
-- 영상: 클립 재생/프레임 이동, ROI 박스(몸 파랑·얼굴 노랑·torso 초록·배경 회색), torso flow(HSV 색/화살표), 얼굴 블러,
-        아래에 호흡 신호 + 현재 위치 + GT impulse + 예측/GT 호흡수 (#18, 로컬 표시 전용, 480x270로 축소)
-- 모니터: 시간 슬라이더(또는 재생)로 "지금 이 순간" 상태 — 현재 호흡수, 마지막 숨 이후 시간, 경보(숨 간격 > 4 s)
-- 분석: 클립 전체 ROI 위치·움직임 신호·숨·호흡수 vs GT·경보, ROI/bg/방식/창을 바꿔 가며 비교
-- 실험 결과: exp001 ROI 검출, exp002~005 비교표, S05 test 결과, 신호 그래프(sig_*)
+탭 5개, 신호는 캐시만 읽는다 (계산은 미리 해 둠). 화면 문구는 영어, 긴 설명은 한국어:
+- Live Monitor: 시간 슬라이더(또는 재생)로 "지금 이 순간" 상태: 호흡수, 마지막 숨 이후 시간, 경보(숨 간격 > 4 s)
+- Video: 클립 재생/프레임 이동, ROI 박스(몸 파랑·얼굴 노랑·torso 초록·배경 회색), torso flow(HSV 색/화살표), 얼굴 블러,
+         아래에 호흡 신호 + 현재 위치 + GT impulse + 예측/GT 호흡수 (#18, 로컬 표시 전용, 480x270로 축소)
+- Analysis: 클립 전체 ROI 위치·움직임 신호·숨·호흡수 vs GT·경보, ROI/bg/방식/창을 바꿔 가며 비교
+- Experiments: exp001 ROI 검출, exp002~005 비교표, S05 test 결과, 신호 그래프(sig_*)
+- Alert Cases: 숨 간격 > 4 s 사건 전체(맞게 울림/놓침/헛경보, `event_cases`) → 사례 선택 → 앞뒤 5 s 구간 재생 (#21)
 입력: <cache>/roi/*.json (exp001), <cache>/motion/*.npz (scripts/extract_motion.py), AIR-125 HDF5 GT,
      outputs/metrics/{step3_roi_stats,step4_rr_results,step4_test_S05}.json
-영상 프레임 + ROI 표시는 체크박스로만 켠다 (로컬 화면 전용, 저장·업로드 안 함, AGENTS.md §6)
+영상 프레임은 로컬 화면에만 표시 (저장·업로드 안 함, AGENTS.md §6). 경보는 의료적 판정이 아니라 "숨 간격이 길다"는 표시다.
 """
 from __future__ import annotations
 
@@ -26,17 +27,22 @@ import streamlit as st
 
 from ism.config import ROOT, load_config
 from ism.io.air import load_gt
+from ism.metrics import event_cases, to_segments
 from ism.respiration.rr import analyze_clip
 from ism.viz.overlay import (blur_box, draw_boxes, draw_flow_arrows, flow_in_box, flow_to_hsv_rgb, paste_patch,
                              scale_box)
 
-st.set_page_config(page_title="Infant respiration motion (prototype)", layout="wide")
+st.set_page_config(page_title="Infant Safety Monitoring", layout="wide")
 cfg = load_config(os.environ.get("ISM_LOCAL_CONFIG"))
 CACHE = Path(cfg["paths"]["cache"]); VIDEO_ROOT = Path(cfg["paths"]["air125"]) / "AIR_125"
 METRICS = Path(os.environ.get("ISM_METRICS_DIR", ROOT / "outputs/metrics")); FIGS = ROOT / "outputs/figures"
 ROI_KINDS = ["torso", "official", "body"]
 DEFAULT = {"roi": "torso", "bg": False, "method": "fft", "win_s": 30.0}
-ALARM_TEXT = "호흡 움직임 신호 약화 의심 (숨 간격 > 4 s)"
+ALARM_GAP_S, EVENT_TOL_S, CONTEXT_S = 4.0, 2.0, 5.0
+STATUS = {"alert": "Long Breath Interval Alert", "normal": "Breathing Normal", "unreliable": "Signal Unreliable"}
+ALARM_HELP = "Long Breath Interval Alert: 숨 간격이 4 s를 넘으면 (마지막 숨 + 4 s부터 다음 숨까지) 켜짐. 의료적 판정이 아님"
+RESULT = {"detected": "Detected", "missed": "Missed", "false_alarm": "False Alarm"}
+NO_CACHE = "No motion cache. `python experiments/exp001_roi_detection.py` → `python scripts/extract_motion.py`"
 
 
 def read_json(path: Path) -> dict | None:
@@ -63,6 +69,10 @@ def chosen_config() -> dict:
     return {**DEFAULT, **(r or {}).get("chosen", {})}
 
 
+def cfg_text(cc: dict) -> str:
+    return f"ROI {cc['roi']} · bg {'on' if cc['bg'] else 'off'} · {cc['method'].upper()} · window {cc['win_s']:g} s"
+
+
 def label(stem: str) -> str:
     _, s, c = stem.split("_")
     return f"{s}/{c}" + ("  (test)" if s == "S05" else "")
@@ -70,6 +80,23 @@ def label(stem: str) -> str:
 
 def fmt(x, spec=".2f", na="–"):
     return na if x is None or (isinstance(x, float) and np.isnan(x)) else format(x, spec)
+
+
+def rr_text(pr: float, gt: float) -> str:
+    """호흡수 표시 형식 통일: RR 24.1 bpm (GT 23.8)"""
+    return f"RR {fmt(pr, '.1f')} bpm (GT {fmt(gt, '.1f')})"
+
+
+def status_of(alarm: bool, rr: float) -> str:
+    """예측 호흡수가 없으면(창이 아직 안 참·신호 없음) 측정 불가, 아니면 경보/정상."""
+    if rr is None or not np.isfinite(rr):
+        return "unreliable"
+    return "alert" if alarm else "normal"
+
+
+def show_status(kind: str):
+    {"alert": st.error, "normal": st.success, "unreliable": st.warning}[kind](
+        ("⚠ " if kind == "alert" else "") + STATUS[kind])
 
 
 def frame_with_rois(stem: str, roi: dict, i: int):
@@ -88,14 +115,9 @@ def frame_with_rois(stem: str, roi: dict, i: int):
     return cv2.cvtColor(fr, cv2.COLOR_BGR2RGB)
 
 
-# ---------------------------------------------------------------- 공통 머리말
-st.title("영유아 호흡 움직임 모니터링 — 프로토타입")
-st.caption("학술·기술 검증용. 의료기기가 아니며 질식·무호흡을 진단하지 않는다. 경보는 '호흡 움직임 신호 약화 의심' 표시다.")
-stems = clip_list()
-tab_vid, tab_mon, tab_ana, tab_exp = st.tabs(["영상", "모니터", "분석", "실험 결과"])
-
-# ---------------------------------------------------------------- 영상 (#18)
+# ---------------------------------------------------------------- 프레임 재생기 (Video, Alert Cases 공용)
 DISP_W = 480                                  # 표시 폭 (원본 1920 → ×0.25, flow 캐시와 같은 배율)
+FLOW_MODES = ["Off", "HSV", "Arrows"]
 
 
 def rate_at(r: dict, t_now: float) -> tuple[float, float]:
@@ -107,135 +129,145 @@ def rate_at(r: dict, t_now: float) -> tuple[float, float]:
     return float(r["pred"][k]), float(r["gt"][k])
 
 
-def compose_frame(fr_bgr, prev_gray, i: int, roi: dict, s: float, blur: bool, flow_mode: str, max_mag: float):
+def compose_frame(fr_bgr, prev_gray, i: int, roi: dict, s: float, blur: bool, flow_mode: str, max_mag: float,
+                  boxes=("body", "face", "torso", "bg")):
     """원본 BGR 프레임 → 480 폭 RGB + (블러) + (torso flow) + 박스. (이미지, 이번 gray, torso flow 중앙 크기)"""
     import cv2
     dh = int(round(fr_bgr.shape[0] * s))
     small = cv2.resize(fr_bgr, (DISP_W, dh), interpolation=cv2.INTER_AREA)
     gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
     img = cv2.cvtColor(small, cv2.COLOR_BGR2RGB)
-    face = scale_box(roi["face"][i], s); torso = scale_box(roi["torso"][i], s)
-    body = scale_box(roi["body"][i], s); bg = scale_box(roi["bg"], s)
+    bx = {"face": scale_box(roi["face"][i], s), "torso": scale_box(roi["torso"][i], s),
+          "body": scale_box(roi["body"][i], s), "bg": scale_box(roi["bg"], s)}
     if blur:
-        img = blur_box(img, face)
+        img = blur_box(img, bx["face"])
     med = float("nan")
-    if flow_mode != "끔" and prev_gray is not None:
-        fl = flow_in_box(prev_gray, gray, torso)
+    if flow_mode != "Off" and prev_gray is not None:
+        fl = flow_in_box(prev_gray, gray, bx["torso"])
         if fl is not None:
             med = float(np.median(np.hypot(fl[..., 0], fl[..., 1])))
-            if flow_mode == "HSV 색":
-                img = paste_patch(img, flow_to_hsv_rgb(fl, max_mag), torso, 0.65)
+            if flow_mode == "HSV":
+                img = paste_patch(img, flow_to_hsv_rgb(fl, max_mag), bx["torso"], 0.65)
             else:
-                img, _ = draw_flow_arrows(img, fl, torso, step=8, gain=8 / max_mag)
-    img = draw_boxes(img, {"body": body, "face": face, "torso": torso, "bg": bg})
+                img, _ = draw_flow_arrows(img, fl, bx["torso"], step=8, gain=8 / max_mag)
+    img = draw_boxes(img, {k: v for k, v in bx.items() if k in boxes})
     return img, gray, med
 
 
-def signal_chart(r: dict, impulse, fs: float, i: int):
+def frame_player(prefix: str, stem: str, roi: dict, fs: float, n: int, lo: int, hi: int, i0: int, slider_key: str,
+                 blur: bool, chart_fn, info_fn, flow_mode: str = "Off", max_mag: float = 0.05,
+                 boxes=("body", "face", "torso", "bg")):
+    """[lo, hi] 프레임 구간 재생기. 원본 mp4를 순서대로 읽어 480 폭으로 합성해 표시만 한다 (새 영상 파일을 만들지 않음).
+    chart_fn(i) → altair 차트, info_fn(i, flow 중앙 크기) → 숫자 줄. 슬라이더 key가 바뀌면 위치가 i0로 초기화된다."""
+    import cv2
+    s = DISP_W / float(roi.get("frame_shape", [1080, 1920])[1])
+    hi = max(hi, lo + 1)
+    p0, p1 = st.columns([1, 3])
+    play = p0.checkbox("▶ Play", value=False, key=f"{prefix}_play", help="재생은 슬라이더 위치부터 구간 끝까지. 끄면 멈춤")
+    stride = p0.radio("Step", [1, 2, 3], index=0, key=f"{prefix}_stride", horizontal=True,
+                      format_func=lambda k: f"{k} frame" + ("s" if k > 1 else ""))
+    i_sel = p1.slider("Frame", lo, hi, min(max(i0, lo), hi), 1, key=slider_key)
+    img_box, info_box, chart_box = st.empty(), st.empty(), st.empty()
+    path = VIDEO_ROOT / stem.split("_")[1] / f"{stem.split('_')[2]}.mp4"
+
+    def gray_of(fr):
+        return cv2.cvtColor(cv2.resize(fr, (DISP_W, int(round(fr.shape[0] * s))), interpolation=cv2.INTER_AREA),
+                            cv2.COLOR_BGR2GRAY)
+
+    def show(i: int, img, med, chart=True):
+        img_box.image(img, caption=f"{label(stem)} · frame {i}/{n - 1} · {i / fs:.1f} s", width=DISP_W)
+        with info_box.container():
+            info_fn(i, med)
+        if chart:
+            chart_box.altair_chart(chart_fn(i), width="stretch")
+
+    cap = cv2.VideoCapture(str(path))
+    if not cap.isOpened():
+        st.error(f"Cannot open video: {path.name}")
+        return
+    start = max(0, i_sel - 1)
+    cap.set(cv2.CAP_PROP_POS_FRAMES, start)
+    ok, fr = cap.read(); prev_gray = None
+    if ok and start < i_sel:
+        prev_gray = gray_of(fr); ok, fr = cap.read()
+    if ok:
+        img, prev_gray, med = compose_frame(fr, prev_gray, i_sel, roi, s, blur, flow_mode, max_mag, boxes)
+        show(i_sel, img, med)
+    if play and ok:
+        i = i_sel; end = min(hi, n - 1)
+        while True:
+            t0 = time.perf_counter()
+            for k in range(stride):                      # 건너뛴 프레임도 읽어야 flow가 직전 프레임 기준이 됨
+                ok, fr = cap.read(); i += 1
+                if not ok or i > end:
+                    break
+                if k < stride - 1:                       # 표시 안 할 프레임은 gray만
+                    prev_gray = gray_of(fr)
+                else:
+                    img, prev_gray, med = compose_frame(fr, prev_gray, i, roi, s, blur, flow_mode, max_mag, boxes)
+            if not ok or i > end:
+                break
+            show(i, img, med, chart=(i % max(1, int(fs)) < stride))   # 그래프는 약 1 s마다 갱신
+            time.sleep(max(0.0, stride / fs - (time.perf_counter() - t0)))
+        st.caption("End of segment. 슬라이더로 위치를 바꾸거나 재생을 다시 켜세요.")
+    cap.release()
+
+
+def signal_chart(r: dict, impulse, fs: float, i: int, lo: int | None = None, hi: int | None = None, bands: bool = False):
+    """호흡 신호 + GT 숨(주황 마름모) + 예측 피크(검은 점) + 현재 위치(빨간 선).
+    bands=True면 경보 ON(빨간 띠)·GT 숨 간격 > 4 s(주황 띠)도 그린다. lo/hi: 보여줄 프레임 구간."""
     import altair as alt
-    t = np.arange(len(r["signal"])) / fs
-    line = alt.Chart(pd.DataFrame({"t (s)": t, "signal": r["signal"]})).mark_line(color="#257de0", strokeWidth=1.5).encode(
-        x="t (s):Q", y=alt.Y("signal:Q", title="호흡 움직임 신호 (대역통과)"))
-    pk = np.asarray(r["peaks"], int); imp = np.asarray(impulse, int)
-    pred_pts = alt.Chart(pd.DataFrame({"t (s)": pk / fs, "signal": r["signal"][pk], "종류": "검출한 숨"})).mark_point(
-        color="#191919", size=25, filled=True).encode(x="t (s):Q", y="signal:Q", tooltip=["종류", "t (s)"])
-    gt_pts = alt.Chart(pd.DataFrame({"t (s)": imp / fs, "signal": r["signal"][imp], "종류": "GT 숨 (impulse)"})).mark_point(
-        color="#f47230", size=70, shape="diamond", filled=True).encode(x="t (s):Q", y="signal:Q", tooltip=["종류", "t (s)"])
-    now = alt.Chart(pd.DataFrame({"t (s)": [i / fs]})).mark_rule(color="#d62728", strokeWidth=2).encode(x="t (s):Q")
-    return (line + gt_pts + pred_pts + now).properties(height=200)
+    n = len(r["signal"]); lo = 0 if lo is None else max(0, lo); hi = n - 1 if hi is None else min(n - 1, hi)
+    t0, t1 = lo / fs, hi / fs
+    x = alt.X("t:Q", title="time (s)", scale=alt.Scale(domain=[t0, t1], nice=False))
+    idx = np.arange(lo, hi + 1)
+    line = alt.Chart(pd.DataFrame({"t": idx / fs, "signal": r["signal"][lo:hi + 1]})).mark_line(
+        color="#257de0", strokeWidth=1.5).encode(x=x, y=alt.Y("signal:Q", title="respiration signal (band-passed)"))
+    pk = np.asarray(r["peaks"], int); pk = pk[(pk >= lo) & (pk <= hi)]
+    imp = np.asarray(impulse, int); imp = imp[(imp >= lo) & (imp <= hi)]
+    both = np.r_[imp, pk].astype(int)
+    pts = pd.DataFrame({"t": both / fs, "signal": r["signal"][both],
+                        "marker": ["GT breath"] * len(imp) + ["Detected peak"] * len(pk)})
+    names = ["GT breath", "Detected peak"]
+    mk = alt.Chart(pts).mark_point(filled=True, size=60).encode(
+        x=x, y="signal:Q", tooltip=["marker", alt.Tooltip("t:Q", format=".1f")],
+        color=alt.Color("marker:N", scale=alt.Scale(domain=names, range=["#f47230", "#191919"]),
+                        legend=alt.Legend(title=None, orient="top")),
+        shape=alt.Shape("marker:N", scale=alt.Scale(domain=names, range=["diamond", "circle"]), legend=None))
+    now = alt.Chart(pd.DataFrame({"t": [i / fs]})).mark_rule(color="#d62728", strokeWidth=2).encode(x=x)
+    layers = [line, mk, now]
+    if bands:
+        rows = [{"t": max(a / fs, t0), "t2": min(b / fs, t1), "band": name}
+                for key, name in (("alarm_gt", "GT gap > 4 s"), ("alarm_pred", "Alert ON"))
+                for a, b in to_segments(r[key]) if b > lo and a <= hi]
+        rect = alt.Chart(pd.DataFrame(rows, columns=["t", "t2", "band"])).mark_rect(opacity=0.22).encode(
+            x=x, x2="t2:Q", color=alt.Color("band:N", scale=alt.Scale(domain=["Alert ON", "GT gap > 4 s"],
+                                                                     range=["#d62728", "#f4a261"]),
+                                            legend=alt.Legend(title=None, orient="top")))
+        layers = [rect] + layers
+    return alt.layer(*layers).resolve_scale(color="independent").properties(height=220)
 
 
-with tab_vid:
-    if not stems:
-        st.warning("움직임 캐시가 없습니다.")
-    else:
-        import cv2
-        cc = chosen_config()
-        st.caption("로컬 화면 전용 (저장·업로드 안 함). 박스: 몸 파랑 · 얼굴 노랑 · torso 초록 · 배경 회색. "
-                   f"신호·호흡수 설정: ROI {cc['roi']}, bg {'on' if cc['bg'] else 'off'}, {cc['method'].upper()}, 창 {cc['win_s']:g} s")
-        v0, v1, v2, v3 = st.columns([2, 1, 1, 1])
-        stem = v0.selectbox("클립", stems, format_func=label, key="vid_clip")
-        blur = v1.checkbox("얼굴 블러 (발표용)", value=True, key="vid_blur")
-        flow_mode = v2.radio("torso flow 표시", ["끔", "HSV 색", "화살표"], index=1, key="vid_flow",
-                             help="HSV 색: 방향 = 색상, 크기 = 밝기. 화살표: 8 px 격자, 길이는 확대해서 그림")
-        max_mag = v3.select_slider("flow 최대 크기 (px/frame)", [0.01, 0.02, 0.05, 0.1, 0.2, 0.5], value=0.05, key="vid_mag",
-                                   help="이 크기 이상이면 최대 밝기·화살표 8 px. 480x270에서 torso 호흡 움직임은 프레임당 "
-                                        "중앙 0.01 px 안팎 (S01/001: 중앙 0.007, p95 0.025)")
-        roi, m, impulse = load(stem)
-        fs, n = float(m["fps"]), int(m["n_frames"])
-        r = analyze_clip(m, impulse, fs, n, cc["roi"], cc["bg"], cc["method"], cc["win_s"])
-        s = DISP_W / float(roi.get("frame_shape", [1080, 1920])[1])
-        p0, p1 = st.columns([1, 3])
-        play = p0.checkbox("▶ 재생", value=False, key="vid_play", help="끄면 멈춤. 재생은 슬라이더 위치부터 끝까지")
-        stride = p0.radio("재생 간격", [1, 2, 3], index=0, key="vid_stride", format_func=lambda k: f"{k}프레임마다",
-                          horizontal=True)
-        i_sel = p1.slider("프레임", 0, n - 1, n // 2, 1, key="vid_i")
-        if blur and np.isnan(np.array(roi["face"], float)).all():
-            st.warning("이 클립은 얼굴이 한 번도 검출되지 않아 블러를 적용할 수 없습니다. 발표에는 다른 클립을 쓰세요.")
-        img_box, info_box, chart_box = st.empty(), st.empty(), st.empty()
-        path = VIDEO_ROOT / stem.split("_")[1] / f"{stem.split('_')[2]}.mp4"
+# ---------------------------------------------------------------- 공통 머리말
+st.title("Infant Safety Monitoring")
+st.caption("Vision-based Sleep Respiration Monitoring")
+stems = clip_list()
+tab_mon, tab_vid, tab_ana, tab_exp, tab_case = st.tabs(["Live Monitor", "Video", "Analysis", "Experiments", "Alert Cases"])
 
-        def show(i: int, img, med, chart=True):
-            img_box.image(img, caption=f"{label(stem)} · 프레임 {i}/{n - 1} · {i / fs:.1f} s", width=DISP_W)
-            pr, gt = rate_at(r, i / fs)
-            with info_box.container():
-                a, b, c, d = st.columns(4)
-                a.metric("예측 호흡수", f"{fmt(pr, '.1f')} bpm", help=f"이 시각 중심 {cc['win_s']:g} s 창")
-                b.metric("GT 호흡수", f"{fmt(gt, '.1f')} bpm")
-                c.metric("torso flow 중앙 크기", f"{fmt(med, '.3f')} px/f")
-                d.metric("경보", "의심" if r["alarm_pred"][i] else "정상", help=ALARM_TEXT)
-            if chart:
-                chart_box.altair_chart(signal_chart(r, impulse, fs, i), width="stretch")
-
-        cap = cv2.VideoCapture(str(path))
-        if not cap.isOpened():
-            st.error(f"영상을 열 수 없습니다: {path.name}")
-        else:
-            start = max(0, i_sel - 1)
-            cap.set(cv2.CAP_PROP_POS_FRAMES, start)
-            ok, fr = cap.read(); prev_gray = None
-            if ok and start < i_sel:
-                prev_gray = cv2.cvtColor(cv2.resize(fr, (DISP_W, int(round(fr.shape[0] * s))), interpolation=cv2.INTER_AREA),
-                                         cv2.COLOR_BGR2GRAY)
-                ok, fr = cap.read()
-            if ok:
-                img, prev_gray, med = compose_frame(fr, prev_gray, i_sel, roi, s, blur, flow_mode, max_mag)
-                show(i_sel, img, med)
-            if play and ok:
-                i = i_sel
-                while True:
-                    t0 = time.perf_counter()
-                    for k in range(stride):                      # 건너뛴 프레임도 읽어야 flow가 직전 프레임 기준이 됨
-                        ok, fr = cap.read(); i += 1
-                        if not ok or i >= n:
-                            break
-                        if k < stride - 1:                       # 표시 안 할 프레임은 gray만
-                            prev_gray = cv2.cvtColor(cv2.resize(fr, (DISP_W, int(round(fr.shape[0] * s))),
-                                                                interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2GRAY)
-                        else:
-                            img, prev_gray, med = compose_frame(fr, prev_gray, i, roi, s, blur, flow_mode, max_mag)
-                    if not ok or i >= n:
-                        break
-                    show(i, img, med, chart=(i % max(1, int(fs)) < stride))   # 그래프는 약 1 s마다 갱신
-                    time.sleep(max(0.0, stride / fs - (time.perf_counter() - t0)))
-                st.caption("재생 끝. 슬라이더로 위치를 바꾸거나 재생을 다시 켜세요.")
-            cap.release()
-
-# ---------------------------------------------------------------- 모니터
+# ---------------------------------------------------------------- Live Monitor
 with tab_mon:
     if not stems:
-        st.warning("움직임 캐시가 없습니다. `python experiments/exp001_roi_detection.py` → `python scripts/extract_motion.py`")
+        st.warning(NO_CACHE)
     else:
         cc = chosen_config()
-        st.caption(f"설정: dev(S01~S04)에서 고른 값 — ROI {cc['roi']}, bg 보정 {'on' if cc['bg'] else 'off'}, "
-                   f"{cc['method'].upper()}, 창 {cc['win_s']:g} s")
-        stem = st.selectbox("클립", stems, format_func=label, key="mon_clip")
+        st.caption(f"Config (dev S01~S04에서 고른 값): {cfg_text(cc)}")
+        stem = st.selectbox("Clip", stems, format_func=label, key="mon_clip")
         roi, m, impulse = load(stem)
         fs, n = float(m["fps"]), int(m["n_frames"])
         r = analyze_clip(m, impulse, fs, n, cc["roi"], cc["bg"], cc["method"], cc["win_s"])
         dur = (n - 1) / fs
-        play = st.checkbox("▶ 재생 (1 s씩, 0.25 s 간격)", value=False, key="mon_play")
-        t_sel = st.slider("시각 (s)", 0.0, float(dur), float(min(dur, 30.0)), 1.0, key="mon_t")
+        play = st.checkbox("▶ Play (1 s step, 0.25 s interval)", value=False, key="mon_play")
+        t_sel = st.slider("Time (s)", 0.0, float(dur), float(min(dur, 30.0)), 1.0, key="mon_t")
         box = st.empty()
 
         def render(t_now: float):
@@ -245,23 +277,21 @@ with tab_mon:
             k = np.searchsorted(r["centers"], t_now, side="right") - 1
             rr_now = r["pred"][k] if k >= 0 else float("nan")
             gt_now = r["gt"][k] if k >= 0 else float("nan")
-            alarm = bool(r["alarm_pred"][i]); alarm_gt = bool(r["alarm_gt"][i])
+            kind = status_of(bool(r["alarm_pred"][i]), rr_now)
             with box.container():
-                a, b, c, d = st.columns(4)
-                a.metric("현재 호흡수 (추정)", f"{fmt(rr_now, '.1f')} bpm", help=f"최근 {cc['win_s']:g} s 창")
-                b.metric("GT 호흡수", f"{fmt(gt_now, '.1f')} bpm")
-                c.metric("마지막 숨 이후", f"{fmt(since, '.1f')} s")
-                d.metric("상태", "경보" if alarm else "정상", help=ALARM_TEXT)
-                if alarm:
-                    st.error(f"⚠ {ALARM_TEXT}")
-                else:
-                    st.success("호흡 움직임 신호 감지 중")
-                if alarm_gt:
-                    st.caption("GT 기준으로도 이 시점은 숨 간격 > 4 s 구간")
+                a, b, c = st.columns(3)
+                a.metric("Respiration", rr_text(rr_now, gt_now),
+                         help=f"최근 {cc['win_s']:g} s 창. 창이 차기 전에는 Signal Unreliable")
+                b.metric("Since last breath", f"{fmt(since, '.1f')} s")
+                c.metric("Status", STATUS[kind], help=ALARM_HELP)
+                show_status(kind)
+                if r["alarm_gt"][i]:
+                    st.caption("GT: this moment is inside a breath gap > 4 s")
                 lo = max(0, i - int(30 * fs))
                 idx = np.arange(lo, i + 1)
-                st.line_chart(pd.DataFrame({"움직임 신호 (최근 30 s)": r["signal"][lo:i + 1],
-                                            "검출한 숨": np.where(np.isin(idx, r["peaks"]), r["signal"][lo:i + 1], np.nan)},
+                st.line_chart(pd.DataFrame({"Motion signal (last 30 s)": r["signal"][lo:i + 1],
+                                            "Detected breath": np.where(np.isin(idx, r["peaks"]), r["signal"][lo:i + 1],
+                                                                        np.nan)},
                                            index=idx / fs), height=220)
 
         if play:
@@ -270,34 +300,68 @@ with tab_mon:
         else:
             render(t_sel)
 
-        if st.checkbox("영상 프레임에 ROI 표시 (로컬 전용, 저장 안 함)", value=False, key="mon_frame"):
+        if st.checkbox("Show ROIs on frame (local only)", value=False, key="mon_frame"):
             img = frame_with_rois(stem, roi, min(int(round(t_sel * fs)), n - 1))
             if img is not None:
-                st.image(img, caption="로컬 표시 전용", width="stretch")
+                st.image(img, caption="local display only", width="stretch")
 
-# ---------------------------------------------------------------- 분석
+# ---------------------------------------------------------------- Video (#18)
+with tab_vid:
+    if not stems:
+        st.warning(NO_CACHE)
+    else:
+        cc = chosen_config()
+        st.caption("로컬 화면 전용 (저장·업로드 안 함). 박스: 몸 파랑 · 얼굴 노랑 · torso 초록 · 배경 회색. "
+                   f"Config: {cfg_text(cc)}")
+        v0, v1, v2, v3 = st.columns([2, 1, 1, 1])
+        stem = v0.selectbox("Clip", stems, format_func=label, key="vid_clip")
+        blur = v1.checkbox("Face blur", value=True, key="vid_blur")
+        flow_mode = v2.radio("Torso flow", FLOW_MODES, index=1, key="vid_flow",
+                             help="HSV: 방향 = 색상, 크기 = 밝기. Arrows: 8 px 격자, 길이는 확대해서 그림")
+        max_mag = v3.select_slider("Flow max (px/frame)", [0.01, 0.02, 0.05, 0.1, 0.2, 0.5], value=0.05, key="vid_mag",
+                                   help="이 크기 이상이면 최대 밝기·화살표 8 px. 480x270에서 torso 호흡 움직임은 프레임당 "
+                                        "중앙 0.01 px 안팎 (S01/001: 중앙 0.007, p95 0.025)")
+        roi, m, impulse = load(stem)
+        fs, n = float(m["fps"]), int(m["n_frames"])
+        r = analyze_clip(m, impulse, fs, n, cc["roi"], cc["bg"], cc["method"], cc["win_s"])
+        if blur and np.isnan(np.array(roi["face"], float)).all():
+            st.warning("이 클립은 얼굴이 한 번도 검출되지 않아 블러를 적용할 수 없습니다. 발표에는 다른 클립을 쓰세요.")
+
+        def vid_info(i, med, r=r, fs=fs):
+            pr, gt = rate_at(r, i / fs)
+            a, b, c = st.columns(3)
+            a.metric("Respiration", rr_text(pr, gt), help=f"이 시각 중심 {cc['win_s']:g} s 창")
+            b.metric("Torso flow (median)", f"{fmt(med, '.3f')} px/f")
+            c.metric("Status", STATUS[status_of(bool(r["alarm_pred"][i]), pr)], help=ALARM_HELP)
+
+        frame_player("vid", stem, roi, fs, n, 0, n - 1, n // 2, "vid_i", blur,
+                     lambda i, r=r, imp=impulse, fs=fs: signal_chart(r, imp, fs, i), vid_info, flow_mode, max_mag)
+
+# ---------------------------------------------------------------- Analysis
 with tab_ana:
     if stems:
         cc = chosen_config()
         c0, c1, c2, c3, c4 = st.columns([2, 1, 1, 1, 1])
-        stem = c0.selectbox("클립", stems, format_func=label, key="ana_clip")
+        stem = c0.selectbox("Clip", stems, format_func=label, key="ana_clip")
         roi_kind = c1.radio("ROI", ROI_KINDS, index=ROI_KINDS.index(cc["roi"]), key="ana_roi",
                             help="torso = 우리 규칙(D017), official = AIR-400 공식(D016), body = 몸 box 전체")
-        bg = c2.checkbox("bg 보정", value=bool(cc["bg"]), key="ana_bg", help="배경 ROI 움직임을 최소제곱으로 빼기 (2 s 주기 잡음 제거용)")
-        method = c3.radio("방식", ["fft", "peak"], index=["fft", "peak"].index(cc["method"]), key="ana_method")
-        win_s = c4.select_slider("창 (s)", [10.0, 20.0, 30.0], value=float(cc["win_s"]), key="ana_win")
+        bg = c2.checkbox("BG correction", value=bool(cc["bg"]), key="ana_bg",
+                         help="배경 ROI 움직임을 최소제곱으로 빼기 (2 s 주기 잡음 제거용)")
+        method = c3.radio("Method", ["fft", "peak"], index=["fft", "peak"].index(cc["method"]), key="ana_method")
+        win_s = c4.select_slider("Window (s)", [10.0, 20.0, 30.0], value=float(cc["win_s"]), key="ana_win")
         roi, m, impulse = load(stem)
         fs, n = float(m["fps"]), int(m["n_frames"])
         r = analyze_clip(m, impulse, fs, n, roi_kind, bg, method, win_s)
 
         a, b, c, d, e = st.columns(5)
-        a.metric("영상", f"{roi['modality']} · {fs:g} fps · {n / fs:.0f} s")
+        a.metric("Video", f"{roi['modality']} · {fs:g} fps · {n / fs:.0f} s")
         b.metric("MAE (bpm)", fmt(r["rate"].get("mae_bpm")))
         c.metric("Acc@3", fmt(r["rate"].get("acc_within_3bpm"), ".0%"))
-        d.metric("숨 F1", fmt(r["bm"]["f1"]))
-        e.metric("경보 (감지/GT · 오경보)", f"{r['ev']['detected_events']}/{r['ev']['n_gt_events']} · {r['ev']['false_alarms']}")
+        d.metric("Breath F1", fmt(r["bm"]["f1"]))
+        e.metric("Alerts (det/GT · false)",
+                 f"{r['ev']['detected_events']}/{r['ev']['n_gt_events']} · {r['ev']['false_alarms']}")
 
-        st.subheader("ROI 위치 (원본 1920x1080 좌표, 중앙값)")
+        st.subheader("ROI position (1920x1080, median)")
         med = {}
         for k in ("body", "face", "torso", "official"):
             arr = np.array(roi[k], float)
@@ -305,54 +369,56 @@ with tab_ana:
         med["bg"] = roi["bg"]
         st.dataframe(pd.DataFrame(med, index=["x1", "y1", "x2", "y2"]).T.round(0), width="stretch")
         tb = np.array(roi[roi_kind], float); cen = (tb[:, :2] + tb[:, 2:]) / 2
-        st.line_chart(pd.DataFrame({"center x (px)": cen[:, 0], "center y (px)": cen[:, 1]}, index=np.arange(n) / fs), height=160)
+        st.line_chart(pd.DataFrame({"center x (px)": cen[:, 0], "center y (px)": cen[:, 1]}, index=np.arange(n) / fs),
+                      height=160)
         det = roi["dets"]; rules = roi["torso_rule"]
-        st.caption(f"검출 {len(det)}회 · body {np.mean([d_['body'] is not None for d_ in det]):.0%} · "
-                   f"face {np.mean([d_['face'] is not None for d_ in det]):.0%} · torso 규칙(최빈) {max(set(rules), key=rules.count)} · "
-                   f"bg_ok {roi['bg_ok']}")
+        st.caption(f"Detections {len(det)} · body {np.mean([d_['body'] is not None for d_ in det]):.0%} · "
+                   f"face {np.mean([d_['face'] is not None for d_ in det]):.0%} · "
+                   f"torso rule (mode) {max(set(rules), key=rules.count)} · bg_ok {roi['bg_ok']}")
 
-        st.subheader("움직임 신호와 숨")
+        st.subheader("Motion signal and breaths")
         t = np.arange(n) / fs; idx = np.arange(n)
         st.line_chart(pd.DataFrame({"band-passed motion": r["signal"],
-                                    "검출한 숨": np.where(np.isin(idx, r["peaks"]), r["signal"], np.nan),
-                                    "GT 숨": np.where(np.isin(idx, impulse), 0.0, np.nan)}, index=t), height=220)
-        st.caption(f"검출한 숨 {len(r['peaks'])}개 / GT impulse {len(impulse)}개 · 숨 매칭 P {r['bm']['precision']:.2f} "
-                   f"R {r['bm']['recall']:.2f} · 평균 시간 오차 {fmt(r['bm']['mean_abs_dt_s'])} s"
+                                    "Detected breath": np.where(np.isin(idx, r["peaks"]), r["signal"], np.nan),
+                                    "GT breath": np.where(np.isin(idx, impulse), 0.0, np.nan)}, index=t), height=220)
+        st.caption(f"Detected {len(r['peaks'])} / GT {len(impulse)} · breath matching P {r['bm']['precision']:.2f} "
+                   f"R {r['bm']['recall']:.2f} · mean |Δt| {fmt(r['bm']['mean_abs_dt_s'])} s"
                    + (f" · bg α {r['alpha']:.2f}" if bg else ""))
 
-        st.subheader("호흡수: 예측 vs GT")
+        st.subheader("Respiration rate: predicted vs GT")
         st.line_chart(pd.DataFrame({"GT (D012)": r["gt"], "predicted": r["pred"]}, index=r["centers"]), height=220)
 
-        st.subheader(f"경보: {ALARM_TEXT}")
-        st.line_chart(pd.DataFrame({"alarm (pred)": r["alarm_pred"].astype(float),
+        st.subheader("Long Breath Interval Alert (gap > 4 s)")
+        st.line_chart(pd.DataFrame({"Alert ON (pred)": r["alarm_pred"].astype(float),
                                     "GT gap > 4 s": r["alarm_gt"].astype(float) * 0.9}, index=t), height=150)
         ev = r["ev"]
-        st.caption(f"GT 사건 {ev['n_gt_events']} · 감지 {ev['detected_events']} · 오경보 {ev['false_alarms']} "
-                   f"({fmt(ev['false_alarms_per_hour'], '.1f')}/h) · 평균 지연 {fmt(ev['mean_latency_s'])} s")
+        st.caption(f"GT events {ev['n_gt_events']} · detected {ev['detected_events']} · false alarms {ev['false_alarms']} "
+                   f"({fmt(ev['false_alarms_per_hour'], '.1f')}/h) · mean latency {fmt(ev['mean_latency_s'])} s")
 
-        if st.checkbox("영상 프레임에 ROI 표시 (로컬 전용, 저장 안 함)", value=False, key="ana_frame"):
-            i = st.slider("프레임", 0, n - 1, n // 2, key="ana_i")
+        if st.checkbox("Show ROIs on frame (local only)", value=False, key="ana_frame"):
+            i = st.slider("Frame", 0, n - 1, n // 2, key="ana_i")
             img = frame_with_rois(stem, roi, i)
             if img is not None:
-                st.image(img, caption="로컬 표시 전용", width="stretch")
+                st.image(img, caption="local display only", width="stretch")
 
-# ---------------------------------------------------------------- 실험 결과
+# ---------------------------------------------------------------- Experiments
 with tab_exp:
     roi_stats = read_json(METRICS / "step3_roi_stats.json")
-    st.subheader("exp001 · ROI 검출 (99클립)")
+    st.subheader("exp001 · ROI detection (99 clips)")
     if roi_stats:
-        rows = {"전체": roi_stats["all"], **roi_stats["by_modality"]}
-        st.dataframe(pd.DataFrame({k: {"클립": v["n_clips"], "body 검출률": v["body_rate_mean"], "face 검출률": v["face_rate_mean"],
-                                       "torso fallback": v["frac_fallback_mean"], "jitter 평활 (px)": v["jitter_smooth_px_median"],
-                                       "bg_ok": v["bg_ok"]} for k, v in rows.items()}).T.round(3), width="stretch")
+        rows = {"All": roi_stats["all"], **roi_stats["by_modality"]}
+        st.dataframe(pd.DataFrame({k: {"Clips": v["n_clips"], "Body det.": v["body_rate_mean"],
+                                       "Face det.": v["face_rate_mean"], "Torso fallback": v["frac_fallback_mean"],
+                                       "Jitter smoothed (px)": v["jitter_smooth_px_median"], "bg_ok": v["bg_ok"]}
+                                   for k, v in rows.items()}).T.round(3), width="stretch")
         st.caption("육안 검수는 미실시 — 검출률·jitter 수치로만 평가")
     else:
-        st.info("step3_roi_stats.json 없음")
+        st.info("No step3_roi_stats.json")
 
     res = read_json(METRICS / "step4_rr_results.json")
-    st.subheader("exp002~005 · 호흡수 실험 (dev S01~S04, 피험자 평균)")
+    st.subheader("exp002–005 · Respiration-rate experiments (dev S01–S04, subject mean)")
     if res:
-        st.caption(f"고른 설정: {res['chosen']}  · 한 번에 변수 하나, 앞 실험에서 고른 값을 다음 실험에 사용")
+        st.caption(f"Chosen: {cfg_text({**DEFAULT, **res['chosen']})} · 한 번에 변수 하나, 앞 실험에서 고른 값을 다음 실험에 사용")
         for exp_id in ("exp002_roi", "exp003_bg", "exp004_method", "exp005_window"):
             if exp_id not in res:
                 continue
@@ -360,28 +426,123 @@ with tab_exp:
             tbl = {}
             for val, row in e["rows"].items():
                 al = row["all"]; bm = row["by_modality"]
-                tbl[val] = {"피험자 평균 MAE": row["subject_mean_mae"], "± SD": row["subject_sd_mae"],
+                tbl[val] = {"Subject MAE": row["subject_mean_mae"], "± SD": row["subject_sd_mae"],
                             "Acc@3": al["acc_within_3bpm"], "IR MAE": bm.get("IR", {}).get("mae_bpm"),
-                            "RGB MAE": bm.get("RGB", {}).get("mae_bpm"), "숨 F1": al["breath_f1"]}
-            st.markdown(f"**{exp_id}** — `{e['variable']}` → 선택 **{e['chosen']}**")
+                            "RGB MAE": bm.get("RGB", {}).get("mae_bpm"), "Breath F1": al["breath_f1"]}
+            st.markdown(f"**{exp_id}** — `{e['variable']}` → chosen **{e['chosen']}**")
             st.dataframe(pd.DataFrame(tbl).T.round(3), width="stretch")
     else:
-        st.info("`python experiments/exp002_rr_experiments.py` 실행 전")
+        st.info("Run `python experiments/exp002_rr_experiments.py` first")
 
     test = read_json(METRICS / "step4_test_S05.json")
-    st.subheader("최종 test · air125/S05 (1회 평가)")
+    st.subheader("Final test · air125/S05 (evaluated once)")
     if test:
         al = test["all"]
         a, b, c, d = st.columns(4)
         a.metric("MAE (bpm)", fmt(al["mae_bpm"])); b.metric("Acc@3", fmt(al["acc_within_3bpm"], ".0%"))
-        c.metric("숨 F1", fmt(al["breath_f1"])); d.metric("오경보/h", fmt(al["alarm_false_per_hour"], ".1f"))
-        st.dataframe(pd.DataFrame({k: {"MAE": v["mae_bpm"], "Acc@3": v["acc_within_3bpm"], "숨 F1": v["breath_f1"]}
+        c.metric("Breath F1", fmt(al["breath_f1"])); d.metric("False alerts/h", fmt(al["alarm_false_per_hour"], ".1f"))
+        st.dataframe(pd.DataFrame({k: {"MAE": v["mae_bpm"], "Acc@3": v["acc_within_3bpm"], "Breath F1": v["breath_f1"]}
                                    for k, v in test["by_modality"].items()}).T.round(3), width="stretch")
     else:
-        st.info("`python experiments/exp002_rr_experiments.py --final` 실행 전")
+        st.info("Run `python experiments/exp002_rr_experiments.py --final` first")
 
     figs = sorted(FIGS.glob("sig_step4_*.png")) + sorted(FIGS.glob("sig_step5_*.png"))
     if figs:
-        st.subheader("신호 그래프 (프레임 없음)")
+        st.subheader("Signal figures (no frames)")
         for f in figs:
             st.image(str(f), caption=f.name, width="stretch")
+
+
+# ---------------------------------------------------------------- Alert Cases (#21)
+@st.cache_data
+def alert_cases(cfg_items: tuple) -> pd.DataFrame:
+    """전체 클립의 숨 간격 > 4 s 사건 목록 (`event_cases`, event_metrics와 같은 규칙).
+    Detected/Missed는 GT 간격, False Alarm은 예측 간격. Gap start = 앞 숨 시각(경보 구간 시작 − 4 s), Gap = 앞 숨 → 다음 숨."""
+    cc = dict(cfg_items); rows = []
+    for stem in clip_list():
+        roi, m, impulse = load(stem)
+        fs, n = float(m["fps"]), int(m["n_frames"])
+        r = analyze_clip(m, impulse, fs, n, cc["roi"], cc["bg"], cc["method"], cc["win_s"],
+                         alarm_gap_s=ALARM_GAP_S, event_tol_s=EVENT_TOL_S)
+        face = np.array(roi["face"], float)
+        for c in event_cases(r["alarm_pred"], r["alarm_gt"], fs, EVENT_TOL_S):
+            rows.append({"Clip": label(stem), "Modality": roi["modality"],
+                         "Gap start (s)": round(c["start"] / fs - ALARM_GAP_S, 1),
+                         "Gap (s)": round((c["end"] - c["start"]) / fs + ALARM_GAP_S, 1),
+                         "Result": RESULT[c["kind"]], "Latency (s)": round(c["latency_s"], 1),
+                         "Face det.": float(np.mean(~np.isnan(face).any(axis=1))),
+                         "stem": stem, "start": int(c["start"]), "end": int(c["end"]), "kind": c["kind"]})
+    return pd.DataFrame(rows, columns=["Clip", "Modality", "Gap start (s)", "Gap (s)", "Result", "Latency (s)",
+                                       "Face det.", "stem", "start", "end", "kind"])
+
+
+def representatives(df: pd.DataFrame) -> dict:
+    """종류별 대표 사례 1개 (행 번호): 얼굴이 절반 이상 검출된 클립(블러 가능) 중 간격이 가장 긴 것. 없으면 전체에서."""
+    out = {}
+    for kind in RESULT:
+        sub = df[df["kind"] == kind]
+        if sub.empty:
+            continue
+        good = sub[sub["Face det."] >= 0.5]
+        out[kind] = int((good if not good.empty else sub)["Gap (s)"].idxmax())
+    return out
+
+
+with tab_case:
+    if not stems:
+        st.warning(NO_CACHE)
+    else:
+        cc = chosen_config()
+        df = alert_cases(tuple(sorted(cc.items())))
+        counts = df["kind"].value_counts()
+        st.caption(f"Config: {cfg_text(cc)} · 숨 간격 > {ALARM_GAP_S:g} s 사건 전체 (tolerance {EVENT_TOL_S:g} s). "
+                   "Detected/Missed의 간격은 GT 숨 기준, False Alarm은 예측 숨 기준. "
+                   "Latency = 간격이 4 s를 넘은 시점 → 경보가 켜진 시점")
+        a, b, c = st.columns(3)
+        a.metric("Detected", int(counts.get("detected", 0)))
+        b.metric("Missed", int(counts.get("missed", 0)))
+        c.metric("False Alarm", int(counts.get("false_alarm", 0)))
+        if df.empty:
+            st.info("No long breath intervals in the cache.")
+        else:
+            reps = representatives(df)
+            ss = st.session_state
+            for col, kind in zip(st.columns(3), RESULT):
+                if col.button(f"▶ {RESULT[kind]}", key=f"ac_btn_{kind}", disabled=kind not in reps, width="stretch",
+                              help="대표 사례: 얼굴이 검출된 클립 중 간격이 가장 긴 것"):
+                    ss["ac_case"] = reps[kind]
+            view = df[["Clip", "Modality", "Gap start (s)", "Gap (s)", "Result", "Latency (s)"]]
+            ev = st.dataframe(view, on_select="rerun", selection_mode="single-row", key="ac_table", hide_index=True,
+                              width="stretch", height=260)
+            sel = list(getattr(getattr(ev, "selection", None), "rows", None) or [])
+            if sel and sel[0] != ss.get("ac_last_sel"):          # 표에서 새로 고른 행만 반영 (버튼 선택을 덮지 않게)
+                ss["ac_case"] = int(sel[0])
+            ss["ac_last_sel"] = sel[0] if sel else None
+            k = int(ss.get("ac_case", reps.get("detected", 0)))
+            k = k if 0 <= k < len(df) else 0
+            row = df.iloc[k]
+            roi, m, impulse = load(row["stem"])
+            fs, n = float(m["fps"]), int(m["n_frames"])
+            r = analyze_clip(m, impulse, fs, n, cc["roi"], cc["bg"], cc["method"], cc["win_s"],
+                             alarm_gap_s=ALARM_GAP_S, event_tol_s=EVENT_TOL_S)
+            g0 = int(row["start"] - ALARM_GAP_S * fs)             # 앞 숨 프레임
+            lo, hi = max(0, int(g0 - CONTEXT_S * fs)), min(n - 1, int(row["end"] + CONTEXT_S * fs))
+            st.markdown(f"**{row['Result']}** · {row['Clip']} · gap {row['Gap (s)']:.1f} s from {row['Gap start (s)']:.1f} s"
+                        + (f" · latency {row['Latency (s)']:.1f} s" if row["kind"] == "detected" else "")
+                        + f" · showing {lo / fs:.1f}–{hi / fs:.1f} s (±{CONTEXT_S:g} s)")
+            blur = st.checkbox("Face blur", value=True, key="ac_blur")
+            if blur and np.isnan(np.array(roi["face"], float)).all():
+                st.warning("이 클립은 얼굴이 검출되지 않아 블러를 적용할 수 없습니다.")
+
+            def case_info(i, med, r=r, fs=fs):
+                pr, gt = rate_at(r, i / fs)
+                a, b, c = st.columns(3)
+                a.metric("Respiration", rr_text(pr, gt))
+                b.metric("Status", STATUS[status_of(bool(r["alarm_pred"][i]), pr)], help=ALARM_HELP)
+                c.metric("GT", "Gap > 4 s" if r["alarm_gt"][i] else "Normal")
+
+            frame_player("ac", row["stem"], roi, fs, n, lo, hi, lo, f"ac_i_{k}", blur,
+                         lambda i, r=r, imp=impulse, fs=fs, lo=lo, hi=hi: signal_chart(r, imp, fs, i, lo, hi, bands=True),
+                         case_info, boxes=("body", "face", "torso"))
+            st.caption("빨간 띠 = 경보 ON (예측), 주황 띠 = GT 숨 간격 > 4 s, 주황 마름모 = GT 숨, 검은 점 = 예측 피크, "
+                       "빨간 선 = 현재 프레임")

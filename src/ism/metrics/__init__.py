@@ -1,6 +1,6 @@
 """성능 지표 모음. 자세한 정의와 해석은 docs/METRICS.md 참고."""
 from .detection import average_precision, count_errors, iou, iou_matrix, map_coco, precision_recall_f1
-from .events import event_metrics, frame_metrics, to_segments
+from .events import event_cases, event_metrics, frame_metrics, to_segments
 from .pose import keypoint_metrics
 from .report import save_metrics
 from .respiration import (bland_altman, breath_matching, estimate_rate_fft, rate_errors, spectral_snr_db,
