@@ -1,0 +1,117 @@
+"""Streamlit 앱 smoke test: 가짜 streamlit 모듈 + 합성 캐시로 세 탭 코드가 끝까지 실행되는지 확인.
+
+streamlit이 설치되어 있지 않아도 돌아간다 (위젯은 기본값을 돌려주고 출력 호출은 기록만).
+"""
+import json
+import runpy
+import sys
+import types
+from contextlib import nullcontext
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+pd = pytest.importorskip("pandas")
+h5py = pytest.importorskip("h5py")
+
+APP = Path(__file__).resolve().parents[1] / "app" / "streamlit_app.py"
+
+
+class FakeSt(types.ModuleType):
+    def __init__(self, overrides=None):
+        super().__init__("streamlit")
+        self.calls = []
+        self.overrides = overrides or {}
+
+    def _rec(self, name, *a, **k):
+        self.calls.append(name)
+
+    def __getattr__(self, name):           # 출력 함수(title, caption, metric, line_chart, dataframe, image, ...)
+        if name.startswith("__"):
+            raise AttributeError(name)
+        return lambda *a, **k: self._rec(name, *a, **k)
+
+    def cache_data(self, f):
+        return f
+
+    def tabs(self, names):
+        return [nullcontext() for _ in names]
+
+    def columns(self, spec):
+        return [self] * (spec if isinstance(spec, int) else len(spec))
+
+    def empty(self):
+        return types.SimpleNamespace(container=nullcontext)
+
+    def selectbox(self, label, options, format_func=str, key=None, **k):
+        [format_func(o) for o in options]
+        return options[0]
+
+    def radio(self, label, options, index=0, key=None, **k):
+        return options[index]
+
+    def checkbox(self, label, value=False, key=None, **k):
+        return self.overrides.get(key, value)
+
+    def select_slider(self, label, options, value=None, key=None, **k):
+        return value
+
+    def slider(self, label, lo, hi, value=None, step=None, key=None, **k):
+        return value
+
+    def stop(self):
+        raise RuntimeError("st.stop")
+
+
+def _make_cache(tmp: Path, n=300, fps=10.0):
+    root = tmp / "AIR125" / "AIR_125" / "S01"; root.mkdir(parents=True)
+    cache = tmp / "cache"; (cache / "roi").mkdir(parents=True); (cache / "motion").mkdir()
+    t = np.arange(n) / fps
+    imp = np.zeros(n); imp[np.arange(5, n, 30)] = 1; imp[150:220] = 0          # 7 s 간격 → 경보 사건
+    with h5py.File(root / "001.hdf5", "w") as f:
+        f["impulse"] = imp; f["respiration"] = imp * 0.1; f["filename"] = b"001.mp4"
+    s = np.sin(2 * np.pi * 0.33 * t).astype(np.float32)
+    m = {f"{k}_{a}": (s if a == "fy" else 0.1 * s) for k in ("body", "torso", "official") for a in ("fx", "fy")}
+    m |= {"bg_fx": np.zeros(n, np.float32), "bg_fy": np.zeros(n, np.float32)}
+    np.savez(cache / "motion" / "air125_S01_001.npz", **m, fps=fps, n_frames=n, scale=0.25)
+    box = [100.0, 100.0, 300.0, 400.0]
+    roi = {"clip": "S01/001", "modality": "IR", "fps": fps, "n_frames": n, "bg": [500, 50, 600, 150], "bg_ok": True,
+           "dets": [{"body": box, "face": None}] * 30, "torso_rule": ["fallback"] * n,
+           **{k: [box] * n for k in ("body", "torso", "official")}, "face": [[np.nan] * 4] * n}
+    (cache / "roi" / "air125_S01_001.json").write_text(json.dumps(roi), encoding="utf-8")
+    local = tmp / "local.yaml"
+    local.write_text(f"paths:\n  air125: '{(tmp / 'AIR125').as_posix()}'\n  cache: '{cache.as_posix()}'\n", encoding="utf-8")
+    return local
+
+
+def _metrics(tmp: Path):
+    d = tmp / "metrics"; d.mkdir()
+    grp = {"n_clips": 1, "body_rate_mean": 1.0, "face_rate_mean": 0.5, "frac_fallback_mean": 0.2,
+           "jitter_smooth_px_median": 5.0, "bg_ok": 1}
+    (d / "step3_roi_stats.json").write_text(json.dumps({"all": grp, "by_modality": {"IR": grp}}), encoding="utf-8")
+    row = {"subject_mean_mae": 1.0, "subject_sd_mae": 0.1,
+           "all": {"acc_within_3bpm": 0.9, "breath_f1": 0.5, "mae_bpm": 1.0, "alarm_false_per_hour": 2.0},
+           "by_modality": {"IR": {"mae_bpm": 1.0, "acc_within_3bpm": 0.9, "breath_f1": 0.5}}}
+    res = {"chosen": {"roi": "body", "bg": True, "method": "peak", "win_s": 20.0},
+           "exp002_roi": {"variable": "roi", "chosen": "body", "rows": {"torso": row, "body": row}}}
+    (d / "step4_rr_results.json").write_text(json.dumps(res), encoding="utf-8")
+    (d / "step4_test_S05.json").write_text(json.dumps(row), encoding="utf-8")
+    return d
+
+
+@pytest.mark.parametrize("with_metrics,play", [(False, False), (True, True)])
+def test_app_runs_all_tabs(tmp_path, monkeypatch, with_metrics, play):
+    local = _make_cache(tmp_path)
+    monkeypatch.setenv("ISM_LOCAL_CONFIG", str(local))
+    monkeypatch.setenv("ISM_METRICS_DIR", str(_metrics(tmp_path) if with_metrics else tmp_path / "none"))
+    fake = FakeSt({"mon_play": play})
+    monkeypatch.setitem(sys.modules, "streamlit", fake)
+    monkeypatch.setattr("time.sleep", lambda s: None)
+    runpy.run_path(str(APP), run_name="__main__")
+    assert fake.calls.count("line_chart") >= 4                  # 모니터 1+ / 분석 4
+    assert "metric" in fake.calls
+    if with_metrics:
+        assert fake.calls.count("dataframe") >= 4               # ROI 위치 + exp001 + exp002 + test
+    else:
+        assert fake.calls.count("info") >= 2                    # 실험 결과 없음 안내
