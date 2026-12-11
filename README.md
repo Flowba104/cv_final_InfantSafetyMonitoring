@@ -11,21 +11,30 @@
 각 단계는 `src/ism/` 아래 독립 모듈이고, `experiments/`의 스크립트에서 조합한다. 평가는 `ism.metrics`로 통일한다.
 
 ## 설치 (Windows, PowerShell)
+`<X>`는 그 기기에서 C:가 아닌 여유 있는 드라이브다 (데스크톱 `E:`, 노트북 `D:`). 실제 경로는 `configs/local.yaml`에 적는다.
 ```powershell
-# 캐시를 E드라이브로 (한 번만, 사용자 환경변수)
-setx PIP_CACHE_DIR E:\Cache\pip
-setx TORCH_HOME E:\Cache\torch
-setx HF_HOME E:\Cache\huggingface
-setx YOLO_CONFIG_DIR E:\Cache\ultralytics
-# 새 터미널을 연 뒤
-py -3.11 -m venv E:\Environments\ism
-E:\Environments\ism\Scripts\activate
-cd E:\oss_final\InfantSafetyMonitoring
+# 1) 캐시를 <X>: 로 (기기마다 한 번, 사용자 환경변수)
+setx PIP_CACHE_DIR <X>:\Cache\pip
+setx TORCH_HOME <X>:\Cache\torch
+setx HF_HOME <X>:\Cache\huggingface
+setx YOLO_CONFIG_DIR <X>:\Cache\ultralytics
+setx MPLCONFIGDIR <X>:\Cache\matplotlib
+# 2) 새 터미널을 연 뒤, 설치하는 터미널에서만 TEMP/TMP도 <X>: 로 (setx 하지 않음)
+#    pip·설치 관리자의 임시 압축 해제가 C:\Users\...\Temp 를 채우는 것을 막는다
+New-Item -ItemType Directory -Force <X>:\Cache\tmp | Out-Null
+$env:TEMP = "<X>:\Cache\tmp"; $env:TMP = "<X>:\Cache\tmp"
+py -3.11 -m venv <X>:\Environments\ism
+<X>:\Environments\ism\Scripts\activate
 pip install -r requirements.txt
 pip install -e .
-copy configs\local.example.yaml configs\local.yaml
+copy configs\local.example.yaml configs\local.yaml   # 경로를 <X>: 로 수정
 python scripts\check_environment.py --save
 python -m pytest -q
+```
+**torch를 설치할 때도(Phase 3~4, D005) 같은 터미널 설정을 먼저 한다.** torch CUDA 휠은 2 GB가 넘고 설치 중 임시 파일이 그만큼 더 생긴다.
+```powershell
+$env:TEMP = "<X>:\Cache\tmp"; $env:TMP = "<X>:\Cache\tmp"; $env:PIP_CACHE_DIR = "<X>:\Cache\pip"
+pip install torch --index-url https://download.pytorch.org/whl/<cuXXX>   # 드라이버가 지원하는 CUDA 버전에 맞춤
 ```
 
 ## 구조

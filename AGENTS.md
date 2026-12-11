@@ -47,6 +47,7 @@ python experiments/exp001_xxx.py                # 실험 실행
 - 원본 영유아 영상·프레임·얼굴 crop을 **git에 커밋하지 않는다** (.gitignore 확인)
 - 원본 영상/프레임을 **외부 API·웹 서비스에 업로드하지 않는다**
 - 개인 식별·재식별 시도 금지. 보고서용 그림은 블러/스켈레톤/신호 그래프 위주
+- **`sig_` 그림에는 프레임 금지.** git에 올릴 수 있는 그림은 `outputs/figures/sig_<step>_<내용>.png|svg`(신호·파형·스펙트럼·통계 그래프)와 `outputs/metrics/*.json`뿐이다. 영상 프레임·crop·오버레이가 한 픽셀이라도 들어간 그림은 `frame_*`/`overlay_*` 이름으로 저장해 계속 git 제외
 - 데이터 이용약관이 불명확하면 다운로드·사용 전에 사용자에게 확인
 - 데이터 구조를 **추측하지 않는다**: 실제 파일을 `inspect_dataset.py`로 확인 → `docs/DATASET.md`에 기록 → 그다음 로더 구현
 

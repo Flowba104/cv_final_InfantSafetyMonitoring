@@ -17,6 +17,12 @@ datasets/
 outputs/**
 !outputs/**/
 !outputs/**/.gitkeep
+# 커밋 허용 (허용 목록 방식, AGENTS.md §6): 지표 json, 신호 그래프(sig_*)만
+# 이름 규칙: outputs/figures/sig_<step>_<내용>.png|svg (예: sig_step2_gt_air125_S01_001.png)
+# sig_ 그림에는 영상 프레임·crop·오버레이를 넣지 않는다. 프레임이 든 그림은 frame_*/overlay_* 로 → 계속 제외
+!outputs/metrics/*.json
+!outputs/figures/sig_*.png
+!outputs/figures/sig_*.svg
 # --- 개인 설정 ---
 configs/local.yaml
 configs/urls_*.txt

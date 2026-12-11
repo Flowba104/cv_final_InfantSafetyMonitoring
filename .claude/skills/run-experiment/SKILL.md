@@ -20,7 +20,8 @@ description: 알고리즘 실험을 실행하고 기록할 때 사용 (예: ROI 
   from ism.metrics import save_metrics
   save_metrics("exp003_chest_roi", metrics, PARAMS)   # outputs/metrics/<id>.json + summary.csv
   ```
-- 그림은 `outputs/figures/expNNN_*.png`. 그래프 축에 단위를 표시한다
+- 그림 이름 (AGENTS.md §6): 신호·통계 그래프는 `outputs/figures/sig_expNNN_*.png` (커밋 가능, **프레임 금지**), 프레임·오버레이가 들어간 그림은 `frame_expNNN_*.png` (git 제외). 그래프 축에 단위를 표시한다
+- 기기 이름은 `load_config()["device"]` (`configs/local.yaml`의 `device`, 예: `laptop-MX250`)를 PARAMS에 넣어 json에 남긴다
 - 시드 고정 (`seed` in config)
 
 ## 3. 실행
@@ -33,6 +34,7 @@ description: 알고리즘 실험을 실행하고 기록할 때 사용 (예: ROI 
 ### expNNN — <제목> (YYYY-MM-DD)
 - 질문 / 가설:
 - 데이터: (피험자, 영상 수)
+- 기기: (`laptop-MX250` 등. 속도 수치는 같은 기기끼리만 비교)
 - 조건: (PARAMS 핵심만)
 - 결과: | 지표 | baseline | 변경 | 표
 - 해석: 왜 이런 결과가 나왔는지 (가설과 비교)
