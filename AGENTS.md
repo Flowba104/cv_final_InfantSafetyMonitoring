@@ -10,9 +10,10 @@
 - 현재 단계와 다음 작업: `docs/PROGRESS.md`를 먼저 읽는다.
 
 ## 2. 환경
-- Windows, Python 3.11 venv: `E:/Environments/ism` (활성화: `E:\Environments\ism\Scripts\activate`)
-- 데이터·가중치는 **프로젝트 밖**(`E:/Datasets`, `E:/Models`)에 두고 `configs/local.yaml`로 경로 지정
-- 캐시는 E드라이브: `PIP_CACHE_DIR, TORCH_HOME, HF_HOME, YOLO_CONFIG_DIR = E:/Cache/...`
+- Windows, Python 3.11 venv. **기기마다 드라이브가 다르다** (데스크톱 E:, 노트북 D: 등). 실제 경로는 각 기기의 `configs/local.yaml`을 참고한다 (예시: `configs/local.example.yaml`)
+- 데이터·가중치·venv는 **프로젝트 밖**, C:가 아닌 여유 있는 드라이브에 `<드라이브>/Datasets`, `<드라이브>/Models`, `<드라이브>/Environments/ism`으로 둔다
+- 캐시도 같은 드라이브: `PIP_CACHE_DIR, TORCH_HOME, HF_HOME, YOLO_CONFIG_DIR = <드라이브>/Cache/...` (C: 기본 캐시 금지)
+- 코드·스크립트에 드라이브 경로를 쓰지 않는다 → `ism.config.load_config()`
 - 설치는 `pip install -r requirements.txt` + `pip install -e .`
 
 ## 3. 구조
