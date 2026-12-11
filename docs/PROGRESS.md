@@ -26,6 +26,8 @@
 - test 평가 1회 재실행: 첫 실행 때 요약 저장이 상세 결과 파일을 덮어써서 이름만 고치고 같은 설정으로 다시 실행 (수치 동일, EXPERIMENTS에 기록)
 - **streamlit 미설치** (패키지 설치는 사용자 승인 필요) → 앱은 가짜 streamlit 모듈로 세 탭 코드가 끝까지 도는지만 테스트함 (`tests/test_app_smoke.py`). 실제 화면은 아직 확인 안 됨
 
+**추가 (22:25, #26)**: 탭 → 사이드바 메뉴(선택 화면만 실행). 시연 화면 3개: **Demo Reel** 6장면(낮 S05/001 RGB MAE 0.48 F1 1.00 · 밤 S03/017 IR MAE 0.23 F1 1.00 · 잡음 S03/011 적분 전→후 MAE 26.9→2.8 · 알림 S04/015 · 놓침 S04/010 · 헛경보 S02/014, 선택 기준 `scripts/select_demo_clips.py` → `step6_demo_clips.json`), **How It Works** 4단계(아기 찾기 / flow 화살표 / 신호 3단 / FFT 호흡수), **Experiment Cases**(적분 전후, ROI 3종, 2초 잡음 가슴·배 vs 배경 — 기본 클립 S05/012: 두 영역 모두 2초 잡음 ≥ 0.1 중 0.4–0.6 Hz 상관 최대 0.72). AppTest 무예외
+
 **추가 (22:10, #24)**: Alert Cases 탭 시연용 정리. 사례 구간(숨 멈춤 2 s 전 ~ 끝 2 s 후, 헛경보 최대 10 s) 자동·반복(최대 10회)·0.5배속 재생, 영상(왼쪽, 크게 + 상태 배너 Breathing Normal / ALERT: No breath for 4s+)·그래프(오른쪽, 물결·실제 숨·알림 띠·현재 위치, 한국어 범례) 좌우 배치, 사례 한 줄 설명 자동 생성(원인: 부호 뒤집힘 F1 진단 / 구간 신호 크기). 다른 탭 그래프마다 "이 그래프는 ~" 설명. AppTest 무예외
 
 **추가 (21:40, #21)**: PR #19(영상 탭) merge. 앱 UI 영어 정리(제목 Infant Safety Monitoring, 탭 Live Monitor / Video / Analysis / Experiments / Alert Cases, 상태 Long Breath Interval Alert · Breathing Normal · Signal Unreliable, RR 표시 `RR 24.1 bpm (GT 23.8)`, 앱 면책 문구 삭제 — REPORT에는 유지). **Alert Cases 탭**: 사례 표 → 행 선택/대표 사례 버튼 → 앞뒤 5 s 구간 재생(영상 탭 재생기 공용) + 경보 띠 그래프. 사례 목록 `step5_alert_cases.json`. AppTest 무예외
