@@ -57,11 +57,21 @@ def load_clips(cfg, subjects) -> list[dict]:
 def run_clip(c, cfg_run) -> dict:
     return analyze_clip(c["m"], c["impulse"], c["fps"], c["n"], cfg_run["roi"], cfg_run["bg"], cfg_run["method"],
                         cfg_run["win_s"], FIXED["step_s"], FIXED["band_hz"], FIXED["prominence_k"], FIXED["alarm_gap_s"],
-                        FIXED["event_tol_s"], FIXED["breath_tol_s"], FIXED["signal"])
+                        FIXED["event_tol_s"], FIXED["breath_tol_s"], cfg_run.get("signal", FIXED["signal"]))
 
 
-def evaluate(clips, cfg_run) -> dict:
-    res = {c["clip"]: run_clip(c, cfg_run) for c in clips}
+def evaluate(clips, cfg_run, cache: dict | None = None) -> dict:
+    """cache: {(설정 key, clip): analyze_clip 결과}. 주면 같은 (설정, 클립)을 다시 계산하지 않는다 (exp007 LOSO용)."""
+    if cache is None:
+        res = {c["clip"]: run_clip(c, cfg_run) for c in clips}
+    else:
+        key = tuple(sorted(cfg_run.items()))
+        res = {}
+        for c in clips:
+            if (key, c["clip"]) not in cache:              # 메모리 절약: 프레임 길이 배열(신호·경보)은 버림
+                cache[(key, c["clip"])] = {k: v for k, v in run_clip(c, cfg_run).items()
+                                           if k not in ("signal", "alarm_pred", "alarm_gt")}
+            res[c["clip"]] = cache[(key, c["clip"])]
     def pooled(sel):
         p = np.concatenate([res[c["clip"]]["pred"] for c in sel]); g = np.concatenate([res[c["clip"]]["gt"] for c in sel])
         e = rate_errors(p, g)

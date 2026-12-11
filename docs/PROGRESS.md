@@ -30,6 +30,8 @@
 
 **추가 (22:10, #24)**: Alert Cases 탭 시연용 정리. 사례 구간(숨 멈춤 2 s 전 ~ 끝 2 s 후, 헛경보 최대 10 s) 자동·반복(최대 10회)·0.5배속 재생, 영상(왼쪽, 크게 + 상태 배너 Breathing Normal / ALERT: No breath for 4s+)·그래프(오른쪽, 물결·실제 숨·알림 띠·현재 위치, 한국어 범례) 좌우 배치, 사례 한 줄 설명 자동 생성(원인: 부호 뒤집힘 F1 진단 / 구간 신호 크기). 다른 탭 그래프마다 "이 그래프는 ~" 설명. AppTest 무예외
 
+**추가 (21:50, #20)**: **5명 교차검증 (exp007, leave-one-subject-out)** — 빠진 아기 MAE **2.04 ± 1.06 bpm**, Acc@3 78.5 ± 14.7% (S01 2.00 / S02 1.82 / S03 1.85 / S04 3.72 / S05 0.77), IR 2.35 / RGB 1.57. 5 fold 모두 같은 설정. REPORT 요약·결과(7.1)·한계를 "test 1명" → "5명 교차검증"으로 수정
+
 **추가 (21:40, #21)**: PR #19(영상 탭) merge. 앱 UI 영어 정리(제목 Infant Safety Monitoring, 탭 Live Monitor / Video / Analysis / Experiments / Alert Cases, 상태 Long Breath Interval Alert · Breathing Normal · Signal Unreliable, RR 표시 `RR 24.1 bpm (GT 23.8)`, 앱 면책 문구 삭제 — REPORT에는 유지). **Alert Cases 탭**: 사례 표 → 행 선택/대표 사례 버튼 → 앞뒤 5 s 구간 재생(영상 탭 재생기 공용) + 경보 띠 그래프. 사례 목록 `step5_alert_cases.json`. AppTest 무예외
 
 **추가 (16:20, #18)**: streamlit 1.68.0 설치(사용자 승인), 앱에 **영상 탭** 추가 — 클립 재생/프레임 이동, 박스(몸 파랑·얼굴 노랑·torso 초록·배경 회색), torso flow HSV/화살표, 얼굴 블러, 신호 그래프 + 현재 위치 + GT impulse + 예측/GT 호흡수. AppTest 무예외, 재생 약 실시간. 화면은 사용자가 확인 (Claude는 프레임을 열지 않음)

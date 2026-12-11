@@ -1,0 +1,55 @@
+{
+  "exp_id": "exp007_loso_summary",
+  "timestamp": "2026-12-11T21:46:35",
+  "params": {
+    "signal": "disp",
+    "band_hz": [
+      0.25,
+      1.5
+    ],
+    "step_s": 1.0,
+    "prominence_k": 0.5,
+    "alarm_gap_s": 4.0,
+    "event_tol_s": 2.0,
+    "breath_tol_s": 0.5,
+    "scale": 0.25,
+    "grid": {
+      "roi": [
+        "torso",
+        "official",
+        "body"
+      ],
+      "signal": [
+        "disp",
+        "vel"
+      ],
+      "method": [
+        "fft",
+        "peak"
+      ],
+      "win_s": [
+        10.0,
+        20.0,
+        30.0
+      ]
+    },
+    "base": {
+      "roi": "torso",
+      "bg": false,
+      "signal": "disp",
+      "method": "fft",
+      "win_s": 30.0
+    },
+    "selection": "train subject-mean MAE, tie → Acc@3"
+  },
+  "metrics": {
+    "mae_mean": 2.035697035593283,
+    "mae_sd": 1.0624450476447838,
+    "acc3_mean": 0.7846794538426394,
+    "acc3_sd": 0.1466851669919789,
+    "pooled_mae_bpm": 2.1488138318852075,
+    "pooled_acc_within_3bpm": 0.7696610727212899,
+    "n_unique_configs_evaluated": 7,
+    "runtime_s": 5.1
+  }
+}
