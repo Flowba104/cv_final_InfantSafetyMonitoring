@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 from ism.metrics import (average_precision, bland_altman, breath_matching, count_errors, estimate_rate_fft,
-                         event_metrics, frame_metrics, iou, keypoint_metrics, map_coco,
+                         event_cases, event_metrics, frame_metrics, iou, keypoint_metrics, map_coco,
                          precision_recall_f1, rate_errors, save_metrics, spectral_snr_db,
                          summarize_latency, to_segments, tracking_metrics, waveform_correlation,
                          windowed_rates, windowed_rates_from_events)
@@ -170,6 +170,9 @@ def test_frame_and_event_metrics():
     assert e["false_alarms_per_hour"] == pytest.approx(1.0)
     assert e["mean_latency_s"] == pytest.approx(10.0)
     assert e["event_precision"] == pytest.approx(0.5)
+    cases = event_cases(pred, gt, fps)                        # 같은 규칙으로 하나씩
+    assert [(c["kind"], c["start"]) for c in cases] == [("detected", 100), ("missed", 1000), ("false_alarm", 2000)]
+    assert cases[0]["latency_s"] == pytest.approx(10.0)
 
 
 # ---------------- runtime / report ----------------
