@@ -36,6 +36,12 @@ python -m pytest -q
 $env:TEMP = "<X>:\Cache\tmp"; $env:TMP = "<X>:\Cache\tmp"; $env:PIP_CACHE_DIR = "<X>:\Cache\pip"
 pip install torch --index-url https://download.pytorch.org/whl/<cuXXX>   # 드라이버가 지원하는 CUDA 버전에 맞춤
 ```
+Step 3 ROI 검출(D015)은 CPU torch로 충분하다 (노트북 기준 검출 1회 약 0.7 s). ultralytics는 **AGPL-3.0**:
+```powershell
+$env:TEMP = "<X>:\Cache	mp"; $env:TMP = "<X>:\Cache	mp"
+pip install ultralytics==8.4.233          # CPU torch·torchvision을 함께 설치 (노트북: torch 2.15.0, torchvision 0.29.2)
+# 가중치: AIR-400 서버 ROI Detectors/ → <X>:/Models/air400_roi/ (sha256은 docs/DECISIONS.md D015)
+```
 
 ## 구조
 | 경로 | 내용 |
