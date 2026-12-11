@@ -796,3 +796,110 @@ if page == "Demo Reel":
                 case_player(stem, roi, r, impulse, fs, n, lo, hi, blur, auto, loop, 1.0, f"dr_i_{k}", chart_fn=chart_fn,
                             banner_on=scn["mode"] == "alert", info_fn=info,
                             note="물결 = 가슴 움직임, 점 = 실제 숨, 점선 = 지금 위치" + (", 빨간 띠 = 알림" if scn["mode"] == "alert" else ""))
+
+
+# ---------------------------------------------------------------- How It Works (#26)
+HOW_STEPS = [("01 아기 찾기", "YOLO로 아기를 찾고 가슴·배만 고릅니다"),
+             ("02 움직임", "가슴·배 상자 안에서 픽셀이 프레임마다 어디로 움직였는지(optical flow) 화살표로 봅니다"),
+             ("03 호흡 신호", "점과 꼭대기가 겹치면 숨을 제대로 잡은 것"),
+             ("04 호흡수", "물결이 1분에 몇 번 반복되는지 주파수(FFT)에서 제일 높은 산으로 셉니다")]
+
+
+def line_chart_t(y, fs: float, lo: int, hi: int, i: int | None, title: str, ytitle: str, color: str = "#257de0",
+                 height: int = 300):
+    import altair as alt
+    x = alt.X("t:Q", title="시간 (초)", scale=alt.Scale(domain=[lo / fs, hi / fs], nice=False))
+    idx = np.arange(lo, hi + 1)
+    layers = [alt.Chart(pd.DataFrame({"t": idx / fs, "y": np.asarray(y, float)[lo:hi + 1]})).mark_line(
+        color=color, strokeWidth=2).encode(x=x, y=alt.Y("y:Q", title=ytitle))]
+    if i is not None:
+        layers.append(alt.Chart(pd.DataFrame({"t": [i / fs]})).mark_rule(color="#191919", strokeDash=[4, 3]).encode(x=x))
+    return alt.layer(*layers).properties(height=height, title=alt.TitleParams(title, anchor="start", fontSize=13))
+
+
+def spectrum(x, fs: float, center: int, win_s: float, band=(0.25, 1.5)):
+    """center 프레임 중심 win_s 창의 진폭 스펙트럼 (Hann 창, 8배 zero-padding). (bpm 축, 크기, 대역 안 최고 bpm)"""
+    h = int(win_s * fs / 2); a, b = max(0, center - h), min(len(x), center + h)
+    seg = np.asarray(x[a:b], float); seg = (seg - seg.mean()) * np.hanning(len(seg))
+    nfft = 8 * len(seg); f = np.fft.rfftfreq(nfft, 1 / fs); p = np.abs(np.fft.rfft(seg, nfft))
+    keep = (f >= band[0]) & (f <= band[1])
+    return f[keep] * 60, p[keep] / (p[keep].max() + 1e-12), float(f[keep][np.argmax(p[keep])] * 60)
+
+
+def fft_chart(bpm, p, peak: float, gt: float):
+    import altair as alt
+    base = alt.Chart(pd.DataFrame({"bpm": bpm, "p": p})).mark_area(color="#257de0", opacity=0.5, line=True).encode(
+        x=alt.X("bpm:Q", title="호흡수 (bpm = 1분에 몇 번)"), y=alt.Y("p:Q", title="세기", axis=None))
+    pk = pd.DataFrame({"bpm": [peak], "p": [1.0], "t": [f"{peak:.1f} bpm"]})
+    mark = alt.Chart(pk).mark_point(shape="triangle-down", size=200, filled=True, color="#191919").encode(x="bpm:Q", y="p:Q")
+    txt = alt.Chart(pk).mark_text(dy=-16, fontSize=16, fontWeight="bold").encode(x="bpm:Q", y="p:Q", text="t:N")
+    layers = [base, mark, txt]
+    if np.isfinite(gt):
+        g = pd.DataFrame({"bpm": [gt], "t": [f"정답 {gt:.1f}"]})
+        layers += [alt.Chart(g).mark_rule(color="#f47230", strokeWidth=3).encode(x="bpm:Q"),
+                   alt.Chart(g).mark_text(dy=-150, dx=6, align="left", color="#f47230", fontSize=13).encode(x="bpm:Q", text="t:N")]
+    return alt.layer(*layers).properties(height=320, title=alt.TitleParams("주파수 스펙트럼 (30초 창)", anchor="start", fontSize=13))
+
+
+if page == "How It Works":
+    if not stems:
+        st.warning(NO_CACHE)
+    else:
+        from ism.respiration.rr import principal_signal, to_displacement
+        cc = chosen_config(); ss = st.session_state
+        dc = read_json(METRICS / "step6_demo_clips.json") or {}
+        default = "air125_" + dc.get("day", {}).get("clip", "").replace("/", "_")
+        c0, c1, c2, c3 = st.columns([2, 1, 1, 1])
+        stem = c0.selectbox("Clip", stems, index=stems.index(default) if default in stems else 0, format_func=label, key="hw_clip")
+        auto = c1.checkbox("Auto play", value=True, key="hw_auto")
+        loop = c2.checkbox("Loop", value=True, key="hw_loop", help=f"최대 {DEMO_LOOPS}번 반복")
+        blur = c3.checkbox("Face blur", value=True, key="hw_blur")
+        for col, (k, (name, _)) in zip(st.columns(4), enumerate(HOW_STEPS)):
+            if col.button(name, key=f"hw_btn_{k}", width="stretch", type="primary" if ss.get("hw_step", 0) == k else "secondary"):
+                ss["hw_step"] = k
+        step = int(ss.get("hw_step", 0))
+        roi, m, impulse = load(stem)
+        fs, n = float(m["fps"]), int(m["n_frames"])
+        r = analyze_clip(m, impulse, fs, n, cc["roi"], cc["bg"], cc["method"], cc["win_s"])
+        lo, hi = middle_range(fs, n)
+        st.markdown(f"## {HOW_STEPS[step][0]}")
+        body = st.container()
+        st.markdown(f"#### {HOW_STEPS[step][1]}")
+        info_fn = None; flow_mode = "Off"; boxes = ("body", "face", "torso")
+        if step == 0:
+            tb = np.array(roi["torso"], float); cy = (tb[:, 1] + tb[:, 3]) / 2
+            note = "이 그래프는 가슴·배 상자의 중심 높이(픽셀)가 시간에 따라 얼마나 안정적인지 보여줍니다 (박스: 몸 파랑, 얼굴 노랑, 가슴·배 초록)."
+
+            def chart_fn(i, cy=cy):
+                return line_chart_t(cy, fs, lo, hi, i, "가슴·배 상자 중심 위치", "y (px)", "#2a9d8f")
+        elif step == 1:
+            flow_mode = "Arrows"; boxes = ("torso",)
+            fy = m[f"{cc['roi']}_fy"]
+            note = "이 그래프는 가슴·배 상자 안 평균 위아래 움직임(px/프레임)을 보여줍니다. 숨 쉴 때마다 위아래로 오갑니다."
+
+            def chart_fn(i, fy=fy):
+                return line_chart_t(fy, fs, lo, hi, i, "프레임별 위아래 움직임 (flow fy)", "px / frame", "#8e5bd8")
+        elif step == 2:
+            raw = principal_signal(m[f"{cc['roi']}_fx"], m[f"{cc['roi']}_fy"]); disp = to_displacement(raw)
+            note = "이 그래프는 원래 움직임(속도) → 적분(위치) → 필터 후(호흡 대역만) 순서로 신호가 바뀌는 모습과 실제 숨(점)을 보여줍니다."
+
+            def chart_fn(i, raw=raw, disp=disp):
+                import altair as alt
+                return alt.vconcat(wave_chart(raw, impulse, fs, lo, hi, i, "① 원래 움직임 (속도)", "#8e5bd8", 105, False),
+                                   wave_chart(disp, impulse, fs, lo, hi, i, "② 적분 (누적합 = 위치)", "#2a9d8f", 105, False),
+                                   wave_chart(r["signal"], impulse, fs, lo, hi, i, "③ 필터 후 (0.25–1.5 Hz) + 실제 숨", "#257de0", 105))
+        else:
+            center = (lo + hi) // 2
+            bpm, p, peak = spectrum(r["signal"], fs, center, cc["win_s"])
+            gt = rate_at(r, center / fs)[1]
+            note = "이 그래프는 30초 동안의 물결을 주파수로 바꾼 것입니다. 제일 높은 산 = 추정 호흡수, 주황 선 = 정답."
+
+            def chart_fn(i, bpm=bpm, p=p, peak=peak, gt=gt):
+                return fft_chart(bpm, p, peak, gt)
+
+            def info_fn(i, peak=peak, gt=gt):
+                a, b = st.columns(2)
+                a.metric("RR (estimated)", f"{peak:.1f} bpm"); b.metric("GT (ground truth)", f"{fmt(gt, '.1f')} bpm")
+        with body:
+            case_player(stem, roi, r, impulse, fs, n, lo, hi, blur, auto, loop, 1.0, f"hw_i_{stem}_{step}", chart_fn=chart_fn,
+                        banner_on=False, info_fn=info_fn, note=note, flow_mode=flow_mode, boxes=boxes)
