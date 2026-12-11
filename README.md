@@ -52,7 +52,7 @@ pip install ultralytics==8.4.233          # CPU torch·torchvision을 함께 설
 | `src/ism/motion` | ROI crop Farneback optical flow |
 | `src/ism/respiration` | 1D 신호(PCA·변위), 대역통과, 호흡수(FFT·피크), 경보 |
 | `src/ism/viz` | 앱 영상 탭용 프레임 합성 (ROI 박스, 얼굴 블러, flow HSV·화살표) |
-| `app/streamlit_app.py` | 데모 (영상 / 모니터 / 분석 / 실험 결과) — `streamlit run app/streamlit_app.py` |
+| `app/streamlit_app.py` | 데모 (Live Monitor / Video / Analysis / Experiments / Alert Cases) — `streamlit run app/streamlit_app.py` |
 | `scripts/` | 환경 점검, 데이터 구조 확인, 다운로드(dry-run 기본) |
 | `experiments/` | expNNN 실험 스크립트 |
 | `docs/` | 진행, 결정, 실험, 데이터, 참고문헌, 지표 |
