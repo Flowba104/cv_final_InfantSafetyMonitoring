@@ -3,7 +3,7 @@
     streamlit run app/streamlit_app.py
     (다른 설정 파일: 환경변수 ISM_LOCAL_CONFIG=<local.yaml 경로>)
 
-탭 5개, 신호는 캐시만 읽는다 (계산은 미리 해 둠). 화면 문구는 영어, 긴 설명은 한국어:
+사이드바 메뉴로 화면 하나만 실행한다 (#26). 신호는 캐시만 읽는다 (계산은 미리 해 둠). 화면 문구는 영어, 긴 설명은 한국어:
 - Live Monitor: 시간 슬라이더(또는 재생)로 "지금 이 순간" 상태: 호흡수, 마지막 숨 이후 시간, 경보(숨 간격 > 4 s)
 - Video: 클립 재생/프레임 이동, ROI 박스(몸 파랑·얼굴 노랑·torso 초록·배경 회색), torso flow(HSV 색/화살표), 얼굴 블러,
          아래에 호흡 신호 + 현재 위치 + GT impulse + 예측/GT 호흡수 (#18, 로컬 표시 전용, 480x270로 축소)
@@ -252,10 +252,11 @@ def signal_chart(r: dict, impulse, fs: float, i: int, lo: int | None = None, hi:
 st.title("Infant Safety Monitoring")
 st.caption("Vision-based Sleep Respiration Monitoring")
 stems = clip_list()
-tab_mon, tab_vid, tab_ana, tab_exp, tab_case = st.tabs(["Live Monitor", "Video", "Analysis", "Experiments", "Alert Cases"])
+PAGES = ["Demo Reel", "How It Works", "Live Monitor", "Alert Cases", "Experiment Cases", "Experiments", "Analysis", "Video"]
+page = st.sidebar.radio("Menu", PAGES, key="page")       # 선택한 화면만 실행 (자동 재생이 다른 화면에서 돌지 않게)
 
 # ---------------------------------------------------------------- Live Monitor
-with tab_mon:
+if page == "Live Monitor":
     if not stems:
         st.warning(NO_CACHE)
     else:
@@ -307,7 +308,7 @@ with tab_mon:
                 st.image(img, caption="local display only", width="stretch")
 
 # ---------------------------------------------------------------- Video (#18)
-with tab_vid:
+if page == "Video":
     if not stems:
         st.warning(NO_CACHE)
     else:
@@ -341,7 +342,7 @@ with tab_vid:
                    "지금 보는 프레임 위치(빨간 선)를 보여줍니다.")
 
 # ---------------------------------------------------------------- Analysis
-with tab_ana:
+if page == "Analysis":
     if stems:
         cc = chosen_config()
         c0, c1, c2, c3, c4 = st.columns([2, 1, 1, 1, 1])
@@ -421,7 +422,7 @@ def fig_note(name: str) -> str:
     return "이 그래프는 " + next((t for k, t in FIG_NOTES if name.startswith(k)), "실험 결과 수치를 보여줍니다") + "."
 
 
-with tab_exp:
+if page == "Experiments":
     roi_stats = read_json(METRICS / "step3_roi_stats.json")
     st.subheader("exp001 · ROI detection (99 clips)")
     if roi_stats:
@@ -611,7 +612,7 @@ def case_player(stem: str, roi: dict, r: dict, impulse, fs: float, n: int, lo: i
     cap.release()
 
 
-with tab_case:
+if page == "Alert Cases":
     if not stems:
         st.warning(NO_CACHE)
     else:

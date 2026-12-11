@@ -57,7 +57,11 @@ class FakeSt(types.ModuleType):
         return options[0]
 
     def radio(self, label, options, index=0, key=None, **k):
-        return options[index]
+        return self.overrides.get(key, options[index])
+
+    @property
+    def sidebar(self):
+        return self
 
     def checkbox(self, label, value=False, key=None, **k):
         return self.overrides.get(key, value)
@@ -115,15 +119,20 @@ def _metrics(tmp: Path):
     return d
 
 
+PAGES = ["Demo Reel", "How It Works", "Live Monitor", "Alert Cases", "Experiment Cases", "Experiments", "Analysis", "Video"]
+
+
 @pytest.mark.parametrize("with_metrics,play", [(False, False), (True, True)])
 def test_app_runs_all_tabs(tmp_path, monkeypatch, with_metrics, play):
     local = _make_cache(tmp_path)
     monkeypatch.setenv("ISM_LOCAL_CONFIG", str(local))
     monkeypatch.setenv("ISM_METRICS_DIR", str(_metrics(tmp_path) if with_metrics else tmp_path / "none"))
-    fake = FakeSt({"mon_play": play, "vid_play": play, "ac_auto": play, "ac_loop": False})
+    fake = FakeSt({"mon_play": play, "vid_play": play, "ac_auto": play, "ac_loop": False, "dr_auto": play, "dr_loop": False})
     monkeypatch.setitem(sys.modules, "streamlit", fake)
     monkeypatch.setattr("time.sleep", lambda s: None)
-    runpy.run_path(str(APP), run_name="__main__")
+    for page in PAGES:                                       # 사이드바 메뉴: 화면마다 따로 실행
+        fake.overrides["page"] = page
+        runpy.run_path(str(APP), run_name="__main__")
     assert fake.calls.count("line_chart") >= 4                  # 모니터 1+ / 분석 4
     assert "altair_chart" in fake.calls and "error" not in fake.calls   # 영상 탭: 신호 그래프, 영상 열기 성공
     assert fake.calls.count("image") >= (20 if play else 2)     # Video + Alert Cases 프레임 (재생 시 여러 장)
