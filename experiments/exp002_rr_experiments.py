@@ -184,7 +184,7 @@ def main() -> int:
         ev = evaluate(clips, chosen)
         (out_m / "step4_test_S05.json").write_text(json.dumps({"params": params, "split": test, **_strip(ev)}, ensure_ascii=False,
                                                               indent=2, default=float), encoding="utf-8")
-        save_metrics("step4_test_S05", {"subject_mean_mae": ev["subject_mean_mae"], **ev["all"]}, {**params, **chosen})
+        save_metrics("step4_test_S05_summary", {"subject_mean_mae": ev["subject_mean_mae"], **ev["all"]}, {**params, **chosen})
         plot_example(clips, ev, out_f / "sig_step4_test_example.png", "test S05, chosen config")
         ba = plot_test(clips, ev, out_f / "sig_step4_test_bland_altman.png")
         print("Bland-Altman", {k: round(v, 2) for k, v in ba.items()})

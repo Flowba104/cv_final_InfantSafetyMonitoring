@@ -1,0 +1,33 @@
+{
+  "exp_id": "exp002_roi",
+  "timestamp": "2026-12-11T15:42:12",
+  "params": {
+    "signal": "disp",
+    "band_hz": [
+      0.25,
+      1.5
+    ],
+    "step_s": 1.0,
+    "prominence_k": 0.5,
+    "alarm_gap_s": 4.0,
+    "event_tol_s": 2.0,
+    "breath_tol_s": 0.5,
+    "scale": 0.25,
+    "device": "laptop-MX250",
+    "base": {
+      "roi": "torso",
+      "bg": false,
+      "method": "fft",
+      "win_s": 30.0
+    },
+    "variable": "roi"
+  },
+  "metrics": {
+    "torso_subject_mean_mae": 2.350892084226758,
+    "official_subject_mean_mae": 2.974182736761356,
+    "body_subject_mean_mae": 3.326131032144654,
+    "torso_acc3": 0.726530612244898,
+    "official_acc3": 0.6522448979591837,
+    "body_acc3": 0.6114285714285714
+  }
+}

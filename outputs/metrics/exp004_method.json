@@ -1,0 +1,31 @@
+{
+  "exp_id": "exp004_method",
+  "timestamp": "2026-12-11T15:42:14",
+  "params": {
+    "signal": "disp",
+    "band_hz": [
+      0.25,
+      1.5
+    ],
+    "step_s": 1.0,
+    "prominence_k": 0.5,
+    "alarm_gap_s": 4.0,
+    "event_tol_s": 2.0,
+    "breath_tol_s": 0.5,
+    "scale": 0.25,
+    "device": "laptop-MX250",
+    "base": {
+      "roi": "torso",
+      "bg": false,
+      "method": "fft",
+      "win_s": 30.0
+    },
+    "variable": "method"
+  },
+  "metrics": {
+    "fft_subject_mean_mae": 2.350892084226758,
+    "peak_subject_mean_mae": 3.3215604720445606,
+    "fft_acc3": 0.726530612244898,
+    "peak_acc3": 0.5795833333333333
+  }
+}

@@ -26,6 +26,17 @@ spec = importlib.util.spec_from_file_location("exp002", ROOT / "experiments/exp0
 exp002 = importlib.util.module_from_spec(spec); spec.loader.exec_module(exp002)
 
 
+def flipped_f1(c, chosen) -> float:
+    """진단 전용(GT 사용, 예측에 쓰지 않음): 신호 부호를 뒤집었을 때 숨 매칭 F1.
+    PCA 주성분은 부호가 임의라(fy와 같은 방향으로만 고정) 숨 피크가 GT의 반대 위상(골)에 잡힐 수 있다."""
+    from ism.metrics import breath_matching
+    from ism.respiration.rr import bandpass, detect_breaths, to_displacement
+    m, fs = c["m"], c["fps"]
+    x = -bandpass(to_displacement(principal_signal(m[f"{chosen['roi']}_fx"], m[f"{chosen['roi']}_fy"])), fs, exp002.FIXED["band_hz"])
+    pk = detect_breaths(x, fs, exp002.FIXED["band_hz"], exp002.FIXED["prominence_k"])
+    return breath_matching(pk / fs, c["impulse"] / fs, exp002.FIXED["breath_tol_s"])["f1"]
+
+
 def main() -> int:
     import yaml
     cfg = load_config()
@@ -47,7 +58,8 @@ def main() -> int:
                          "face_rate": rs.get("face_rate"), "body_rate": rs.get("body_rate"), "frac_fallback": rs.get("frac_fallback"),
                          "bg_ok": rs.get("bg_ok"),
                          "comb2s_torso": comb_ratio(principal_signal(m[f"{chosen['roi']}_fx"], m[f"{chosen['roi']}_fy"]), c["fps"]),
-                         "comb2s_bg": comb_ratio(principal_signal(m["bg_fx"], m["bg_fy"]), c["fps"])})
+                         "comb2s_bg": comb_ratio(principal_signal(m["bg_fx"], m["bg_fy"]), c["fps"]),
+                         "breath_f1_flipped": flipped_f1(c, chosen)})
     mae = np.array([r["mae_bpm"] for r in rows], float)
 
     def corr(key, sel=None):
@@ -80,6 +92,10 @@ def main() -> int:
                                         "comb2s_torso_median": float(np.nanmedian([r["comb2s_torso"] for r in g])),
                                         "mae_median": float(np.nanmedian([r["mae_bpm"] for r in g]))}
     summary["by_subject_modality"] = by_sub
+    f1 = np.array([r["breath_f1"] for r in rows]); f1f = np.array([r["breath_f1_flipped"] for r in rows])
+    summary["breath_sign"] = {"clips": len(rows), "f1_lt_0.3": int((f1 < 0.3).sum()), "f1_gt_0.7": int((f1 > 0.7).sum()),
+                              "f1_lt_0.3_and_flipped_gt_0.7": int(((f1 < 0.3) & (f1f > 0.7)).sum()),
+                              "f1_mean": float(f1.mean()), "f1_best_of_two_signs_mean": float(np.maximum(f1, f1f).mean())}
     worst = sorted([r for r in rows if r["mae_bpm"] is not None], key=lambda r: -r["mae_bpm"])[:8]
     summary["worst"] = worst
     out = {"summary": summary, "clips": rows}
@@ -112,6 +128,7 @@ def main() -> int:
         print(f"  {k}: n {v['n']} MAE med {v['mae_median']:.2f} (>3: {v['clips_mae_gt_3']}) comb torso {v['comb2s_torso_median']:.3f} bg {v['comb2s_bg_median']:.3f}")
     for k, v in by_sub.items():
         print(f"  {k}: n {v['n']} comb bg {v['comb2s_bg_median']:.3f} torso {v['comb2s_torso_median']:.3f} MAE med {v['mae_median']:.2f}")
+    print("breath sign:", summary["breath_sign"])
     print("worst:")
     for r in worst:
         print(f"  {r['clip']} {r['split']} {r['modality']} MAE {r['mae_bpm']:.2f} bias {r['bias_bpm']:+.2f} face {r['face_rate']} "
