@@ -24,6 +24,12 @@
   - test = air400/S01~S10, 라벨 쌍 275개, 미다운로드 (D009, `configs/splits.yaml`)
   - HDF5: `filename`, `impulse`(0/1), `respiration`. 99개 전부 길이 = 영상 프레임 수
 
+- Step 2 재시작 (2026-12-11, 노트북, 브랜치 `feat/7-air-loader-gt`를 main에서 새로 만듦)
+  - 데스크톱에서 진행한 Step 2 브랜치는 push되지 않아 유실 → **노트북에서 다시 구현**하기로 결정
+  - ⚠️ **데스크톱에 남은 옛 `feat/7-air-loader-gt`는 절대 push하지 않는다. 데스크톱을 켜면 로컬 브랜치를 삭제**(`git branch -D`)하고 origin에서 다시 받는다
+  - 복원 근거: D012(GT = impulse 간격 기반)·D013(해상도 후보)·수치는 이슈 #12, #13 코멘트
+  - 노트북 환경: E: 없음, C: 여유 2.7 GB → 데이터·venv·캐시는 D: (`configs/local.yaml`)
+
 ## 다음 작업 (Step 2: 로더 + GT 동기화 검증, #6 → #7 → #8)
 1. **#6 구조 확정**: 피험자별 영상과 HDF5를 더 확인하고, DATASET.md "실제 구조" 초안을 확정
    - ① **`impulse`가 숨 한 번마다 찍히는 마커인지 확인**: 영상 1~2개에서 `respiration` 파형과 그 피크, `impulse=1` 위치를 겹쳐 그림 (`outputs/figures/`). 맞으면 **GT 호흡수 = 창(window) 안의 impulse 개수 → BPM**으로 정의하고 `docs/METRICS.md`, DECISIONS에 기록
