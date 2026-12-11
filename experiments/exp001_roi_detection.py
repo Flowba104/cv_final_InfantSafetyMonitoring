@@ -53,6 +53,8 @@ def run_clip(clip, models, p, rec: LatencyRecorder) -> dict:
             with rec.measure():
                 d = detect_frame(fr, *models, p["conf_body"], p["conf_face"], p["iou"], p["imgsz"])
             det_frames.append(i); dets.append(d)
+            if len(dets) % 10 == 0:
+                print(f"    {clip.clip_id} sample {len(dets)}/{len(want)} last {rec.samples_ms[-1]:.0f} ms", flush=True)
         i += 1
     cap.release()
     R = build_rois(det_frames, dets, clip.n_frames, shape, p)
