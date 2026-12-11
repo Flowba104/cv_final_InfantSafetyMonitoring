@@ -903,3 +903,127 @@ if page == "How It Works":
         with body:
             case_player(stem, roi, r, impulse, fs, n, lo, hi, blur, auto, loop, 1.0, f"hw_i_{stem}_{step}", chart_fn=chart_fn,
                         banner_on=False, info_fn=info_fn, note=note, flow_mode=flow_mode, boxes=boxes)
+
+
+# ---------------------------------------------------------------- Experiment Cases (#26)
+def frame_rgb(stem: str, roi: dict, i: int, boxes: dict, blur: bool):
+    """프레임 하나를 480 폭으로 줄여 (얼굴 블러) + 지정한 박스만 그림. 표시 전용."""
+    import cv2
+    cap = cv2.VideoCapture(str(VIDEO_ROOT / stem.split("_")[1] / f"{stem.split('_')[2]}.mp4"))
+    cap.set(cv2.CAP_PROP_POS_FRAMES, i); ok, fr = cap.read(); cap.release()
+    if not ok:
+        return None
+    s = DISP_W / float(roi.get("frame_shape", [1080, 1920])[1])
+    img = cv2.cvtColor(cv2.resize(fr, (DISP_W, int(round(fr.shape[0] * s))), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2RGB)
+    if blur:
+        img = blur_box(img, scale_box(roi["face"][i], s))
+    return draw_boxes(img, {k: scale_box(v, s) for k, v in boxes.items()})
+
+
+def noise_corr(m: dict, fs: float):
+    """가슴·배 / 배경 속도 신호의 2초 잡음 지표와, 0.4–0.6 Hz(2초 주기 근처)만 남긴 두 신호의 상관."""
+    from ism.respiration.rr import bandpass, periodic_comb_ratio, principal_signal
+    pt = principal_signal(m["torso_fx"], m["torso_fy"]); pb = principal_signal(m["bg_fx"], m["bg_fy"])
+    ok = np.isfinite(pt) & np.isfinite(pb)
+    rho = (float(np.corrcoef(bandpass(pt[ok], fs, (0.4, 0.6)), bandpass(pb[ok], fs, (0.4, 0.6)))[0, 1])
+           if ok.sum() > 3 * fs else float("nan"))
+    return pt, pb, periodic_comb_ratio(pt, fs), periodic_comb_ratio(pb, fs), rho
+
+
+@st.cache_data
+def noise_pick(stems_t: tuple) -> dict | None:
+    """③ 기본 클립: 가슴·배와 배경 모두 2초 잡음 지표 ≥ 0.1인 클립 중 2초 성분 상관이 가장 큰 것 (수치 기준)."""
+    best = None
+    for stem in stems_t:
+        _, m, _ = load(stem)
+        _, _, ct, cb, rho = noise_corr(m, float(m["fps"]))
+        if ct >= 0.1 and cb >= 0.1 and np.isfinite(rho) and (best is None or rho > best["rho"]):
+            best = {"stem": stem, "rho": rho, "comb_torso": ct, "comb_bg": cb}
+    return best
+
+
+if page == "Experiment Cases":
+    if not stems:
+        st.warning(NO_CACHE)
+    else:
+        import altair as alt
+        from ism.respiration.rr import bandpass, periodic_comb_ratio, principal_signal
+        cc = chosen_config()
+        dc = read_json(METRICS / "step6_demo_clips.json") or {}
+        default = "air125_" + dc.get("noise", {}).get("clip", "").replace("/", "_")
+        c0, c1 = st.columns([3, 1])
+        stem = c0.selectbox("Clip", stems, index=stems.index(default) if default in stems else 0, format_func=label, key="xc_clip")
+        blur = c1.checkbox("Face blur", value=True, key="xc_blur")
+        roi, m, impulse = load(stem)
+        fs, n = float(m["fps"]), int(m["n_frames"])
+        st.caption("같은 클립으로 실험 조건만 바꿔 나란히 비교합니다. 숫자 = 클립 전체 평균 예측 호흡수와 오차(MAE). 점 = 실제 숨")
+
+        def run(**kw):
+            a = {"roi": cc["roi"], "bg": cc["bg"], "method": cc["method"], "win_s": cc["win_s"], **kw}
+            return analyze_clip(m, impulse, fs, n, a["roi"], a["bg"], a["method"], a["win_s"], signal=a.get("signal", "disp"))
+
+        def rr_line(res) -> str:
+            return (f"RR {fmt(float(np.nanmean(res['pred'])), '.1f')} bpm (GT {fmt(float(np.nanmean(res['gt'])), '.1f')}) · "
+                    f"MAE {fmt(res['rate'].get('mae_bpm'), '.2f')} bpm")
+
+        # ① 적분 전 vs 후
+        st.markdown("## ① 적분 전 vs 후")
+        rv, rd = run(signal="vel"), run(signal="disp")
+        a, b = st.columns(2)
+        a.altair_chart(wave_chart(rv["signal"], impulse, fs, 0, n - 1, None, "적분 전 (flow 속도)", "#8e5bd8", 200), width="stretch")
+        a.markdown(f"**{rr_line(rv)}**")
+        b.altair_chart(wave_chart(rd["signal"], impulse, fs, 0, n - 1, None, "적분 후 (누적합 = 변위)", "#257de0", 200), width="stretch")
+        b.markdown(f"**{rr_line(rd)}**")
+        mv, md = rv["rate"].get("mae_bpm"), rd["rate"].get("mae_bpm")
+        st.markdown("#### 결론: " + (f"적분하면 오차가 {mv:.1f} → {md:.1f} bpm으로 줄어듭니다. 속도 그대로면 숨 한 번에 꼭대기가 두 번 생겨 호흡수가 부풀려집니다"
+                                    if mv is not None and md is not None and md < mv else
+                                    f"이 클립에서는 적분 전 {fmt(mv, '.1f')} / 후 {fmt(md, '.1f')} bpm으로 적분 효과가 크지 않습니다"))
+        st.caption("이 그래프는 같은 가슴·배 움직임을 적분 전(위치 변화 속도)과 적분 후(위치)로 그린 것입니다.")
+
+        # ② ROI 3종
+        st.markdown("## ② ROI 3종: 가슴·배 / 논문 방식 / 몸 전체")
+        i_mid = n // 2
+        a, b = st.columns([1, 1])
+        img = frame_rgb(stem, roi, i_mid, {"torso": roi["torso"][i_mid], "official": roi["official"][i_mid],
+                                           "body": roi["body"][i_mid]}, blur)
+        if img is not None:
+            a.image(img, caption="초록 = 가슴·배(torso, 우리 규칙) · 분홍 = 논문 방식(official) · 파랑 = 몸 전체(body)", width="stretch")
+        res = {k: run(roi=k) for k in ROI_KINDS}
+        names = {"torso": "가슴·배 (torso)", "official": "논문 방식 (official)", "body": "몸 전체 (body)"}
+        cols = {"torso": "#00a050", "official": "#d63cc8", "body": "#2870ff"}
+        b.altair_chart(alt.vconcat(*[wave_chart(res[k]["signal"], impulse, fs, 0, n - 1, None,
+                                                f"{names[k]} · MAE {fmt(res[k]['rate'].get('mae_bpm'), '.2f')} bpm", cols[k], 90)
+                                     for k in ROI_KINDS]), width="stretch")
+        best = min(ROI_KINDS, key=lambda k: res[k]["rate"].get("mae_bpm") or 1e9)
+        maes = " / ".join(k + " " + fmt(res[k]["rate"].get("mae_bpm"), ".2f") for k in ROI_KINDS)
+        spread = max(res[k]["rate"].get("mae_bpm") or 0 for k in ROI_KINDS) - min(res[k]["rate"].get("mae_bpm") or 0 for k in ROI_KINDS)
+        why = ("상자 차이가 거의 없습니다 (아기가 가만히 있어 어느 상자든 숨 움직임이 주인 경우)" if spread < 0.3 else
+               "몸 전체나 큰 상자는 머리·팔다리 움직임까지 섞입니다" if best == "torso" else
+               "이 클립에서는 우리 규칙(torso)보다 다른 상자가 나았습니다 (얼굴 검출이 없으면 torso가 몸 가운데 50%로 대체됨)")
+        st.markdown(f"#### 결론: **{names[best]}** 오차가 가장 작습니다 ({maes} bpm). {why}")
+        st.caption("이 그래프는 상자 세 개 각각에서 뽑은 호흡 신호와 실제 숨(점)을 위아래로 비교합니다.")
+
+        # ③ 2초 잡음: 가슴·배 vs 배경 (기본 클립 = 배경 2초 잡음 지표가 가장 큰 클립, step5_failure_analysis.json)
+        st.markdown("## ③ 2초 잡음: 가슴·배 신호 vs 배경 신호")
+        pick = noise_pick(tuple(stems))
+        d3 = pick["stem"] if pick else stem
+        stem3 = st.selectbox("Clip for ③ (기본: 가슴·배·배경 모두 2초 잡음 ≥ 0.1 중 2초 성분 상관 최대)", stems,
+                             index=stems.index(d3) if d3 in stems else 0, format_func=label, key="xc_clip3")
+        roi, m, impulse = load(stem3)
+        fs, n = float(m["fps"]), int(m["n_frames"]); i_mid = n // 2
+        pt, pb, ct, cb, rho = noise_corr(m, fs)
+        lo, hi = middle_range(fs, n, 20.0)
+        a, b = st.columns([1, 1])
+        img = frame_rgb(stem3, roi, i_mid, {"torso": roi["torso"][i_mid], "bg": roi["bg"]}, blur)
+        if img is not None:
+            a.image(img, caption="초록 = 가슴·배 · 회색 = 배경(아기 밖, 움직일 것이 없는 곳)", width="stretch")
+        b.altair_chart(alt.vconcat(wave_chart(pt, impulse, fs, lo, hi, None, f"가슴·배 (속도, 2초 잡음 지표 {ct:.3f})", "#00a050", 130, False),
+                                   wave_chart(pb, impulse, fs, lo, hi, None, f"배경 (속도, 2초 잡음 지표 {cb:.3f})", "#888888", 130, False)),
+                       width="stretch")
+        same = np.isfinite(rho) and abs(rho) > 0.3 and cb > 0.1
+        st.markdown("#### 결론: " + (f"배경에도 같은 2초 물결이 있습니다 (2초 성분 상관 {rho:.2f}, 배경 2초 잡음 {cb:.3f}). "
+                                    "아기와 상관없는 카메라·압축 잡음이라는 증거입니다" if same else
+                                    f"배경과 가슴·배 물결이 크게 닮지 않았습니다 (2초 성분 상관 {fmt(rho, '.2f')}, 배경 2초 잡음 {cb:.3f}). "
+                                    "이 클립의 움직임은 대부분 아기에게서 나옵니다"))
+        st.caption("이 그래프는 가운데 20초 동안 가슴·배 상자와 배경 상자의 원래 움직임(속도)을 위아래로 비교합니다. "
+                   "2초 잡음 지표 = 0.5 Hz 배수 주파수에 몰린 파워 비율")
