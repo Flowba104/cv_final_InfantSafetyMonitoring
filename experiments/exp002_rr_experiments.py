@@ -26,8 +26,8 @@ import yaml
 
 from ism.config import ROOT, load_config
 from ism.io.air import load_gt
-from ism.metrics import breath_matching, event_metrics, rate_errors, save_metrics, windowed_rates_from_events
-from ism.respiration.rr import bandpass, estimate_rr, long_gap_alarm, principal_signal, subtract_reference
+from ism.metrics import rate_errors, save_metrics
+from ism.respiration.rr import analyze_clip
 
 BASE = {"roi": "torso", "bg": False, "method": "fft", "win_s": 30.0}
 GRID = [("exp002_roi", "roi", ["torso", "official", "body"]),
@@ -54,18 +54,9 @@ def load_clips(cfg, subjects) -> list[dict]:
 
 
 def run_clip(c, cfg_run) -> dict:
-    fs, n, m = c["fps"], c["n"], c["m"]; band = FIXED["band_hz"]
-    x = principal_signal(m[f"{cfg_run['roi']}_fx"], m[f"{cfg_run['roi']}_fy"])
-    alpha = 0.0
-    if cfg_run["bg"]:
-        x, alpha = subtract_reference(x, principal_signal(m["bg_fx"], m["bg_fy"]))
-    xf = bandpass(x, fs, band)
-    cen, pred, peaks = estimate_rr(xf, fs, cfg_run["method"], cfg_run["win_s"], FIXED["step_s"], band, FIXED["prominence_k"])
-    _, gt = windowed_rates_from_events(c["impulse"], fs, n, cfg_run["win_s"], FIXED["step_s"])
-    a_pred = long_gap_alarm(peaks, n, fs, FIXED["alarm_gap_s"]); a_gt = long_gap_alarm(c["impulse"], n, fs, FIXED["alarm_gap_s"])
-    return {"pred": pred, "gt": gt, "centers": cen, "signal": xf, "peaks": peaks, "alpha": alpha,
-            "bm": breath_matching(peaks / fs, c["impulse"] / fs, FIXED["breath_tol_s"]),
-            "ev": event_metrics(a_pred, a_gt, fs, FIXED["event_tol_s"])}
+    return analyze_clip(c["m"], c["impulse"], c["fps"], c["n"], cfg_run["roi"], cfg_run["bg"], cfg_run["method"],
+                        cfg_run["win_s"], FIXED["step_s"], FIXED["band_hz"], FIXED["prominence_k"], FIXED["alarm_gap_s"],
+                        FIXED["event_tol_s"], FIXED["breath_tol_s"])
 
 
 def evaluate(clips, cfg_run) -> dict:

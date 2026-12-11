@@ -105,3 +105,23 @@ def long_gap_alarm(event_frames, n_frames: int, fs: float, thr_s: float = 4.0) -
         if q - p > thr:
             a[int(np.ceil(p + thr)):q] = 1
     return a
+
+
+def analyze_clip(motion: dict, impulse_frames, fs: float, n: int, roi: str = "torso", bg: bool = False,
+                 method: str = "fft", win_s: float = 30.0, step_s: float = 1.0, band_hz=(0.25, 1.5),
+                 prominence_k: float = 0.5, alarm_gap_s: float = 4.0, event_tol_s: float = 2.0,
+                 breath_tol_s: float = 0.5) -> dict:
+    """클립 하나: 움직임 캐시(motion.npz 내용) + GT impulse → 신호·호흡수·숨·경보와 지표. 실험 스크립트와 앱이 같이 쓴다."""
+    from ism.metrics import breath_matching, event_metrics, rate_errors
+    x = principal_signal(motion[f"{roi}_fx"], motion[f"{roi}_fy"])
+    alpha = 0.0
+    if bg:
+        x, alpha = subtract_reference(x, principal_signal(motion["bg_fx"], motion["bg_fy"]))
+    xf = bandpass(x, fs, band_hz)
+    cen, pred, peaks = estimate_rr(xf, fs, method, win_s, step_s, band_hz, prominence_k)
+    _, gt = windowed_rates_from_events(impulse_frames, fs, n, win_s, step_s)
+    a_pred = long_gap_alarm(peaks, n, fs, alarm_gap_s); a_gt = long_gap_alarm(impulse_frames, n, fs, alarm_gap_s)
+    return {"pred": pred, "gt": gt, "centers": cen, "signal": xf, "peaks": peaks, "alpha": alpha,
+            "alarm_pred": a_pred, "alarm_gt": a_gt, "rate": rate_errors(pred, gt),
+            "bm": breath_matching(np.asarray(peaks) / fs, np.asarray(impulse_frames) / fs, breath_tol_s),
+            "ev": event_metrics(a_pred, a_gt, fs, event_tol_s)}
