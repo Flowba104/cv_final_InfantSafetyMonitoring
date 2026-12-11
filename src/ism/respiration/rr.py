@@ -125,3 +125,21 @@ def analyze_clip(motion: dict, impulse_frames, fs: float, n: int, roi: str = "to
             "alarm_pred": a_pred, "alarm_gt": a_gt, "rate": rate_errors(pred, gt),
             "bm": breath_matching(np.asarray(peaks) / fs, np.asarray(impulse_frames) / fs, breath_tol_s),
             "ev": event_metrics(a_pred, a_gt, fs, event_tol_s)}
+
+
+def periodic_comb_ratio(x, fs: float, base_hz: float = 0.5, half_bw: float = 0.02, fmin: float = 0.1) -> float:
+    """주기 잡음 지표: base_hz 배수(±half_bw) 주변 파워 / fmin 이상 전체 파워 (0~1).
+
+    AIR-125의 2 s 주기 전역 스파이크(DATASET 한계)는 0.5·k Hz 빗살을 만든다. 호흡(0.3~0.7 Hz 근처 한 봉우리)은
+    빗살 한 칸에만 걸리므로 값이 작고, 스파이크 열은 모든 배수에 에너지를 퍼뜨려 값이 크다. Hann 창 + 8배 zero-padding.
+    """
+    x = np.nan_to_num(np.asarray(x, float)); x = x - x.mean()
+    if not x.any():
+        return float("nan")
+    n = 8 * x.size
+    p = np.abs(np.fft.rfft(x * np.hanning(x.size), n)) ** 2
+    f = np.fft.rfftfreq(n, 1 / fs)
+    m = f >= fmin
+    k = np.round(f / base_hz)
+    comb = m & (k >= 1) & (np.abs(f - k * base_hz) <= half_bw)
+    return float(p[comb].sum() / p[m].sum())

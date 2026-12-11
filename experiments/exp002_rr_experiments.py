@@ -82,7 +82,13 @@ def evaluate(clips, cfg_run) -> dict:
     by_mod = {mod: pooled([c for c in clips if c["modality"] == mod]) for mod in ("IR", "RGB") if any(c["modality"] == mod for c in clips)}
     return {"config": cfg_run, "subject_mean_mae": float(np.mean(maes)), "subject_sd_mae": float(np.std(maes, ddof=1)) if len(maes) > 1 else 0.0,
             "subject_mean_acc3": float(np.mean(accs)), "all": pooled(clips), "by_modality": by_mod, "by_subject": per_sub,
-            "bg_alpha_median": float(np.median([r["alpha"] for r in res.values()])), "_res": res}
+            "bg_alpha_median": float(np.median([r["alpha"] for r in res.values()])),
+            "per_clip": {c["clip"]: {"modality": c["modality"], "mae_bpm": res[c["clip"]]["rate"].get("mae_bpm"),
+                                     "acc_within_3bpm": res[c["clip"]]["rate"].get("acc_within_3bpm"),
+                                     "bias_bpm": res[c["clip"]]["rate"].get("bias_bpm"), "breath_f1": res[c["clip"]]["bm"]["f1"],
+                                     "n_pred_breaths": int(len(res[c["clip"]]["peaks"])), "n_gt_breaths": int(len(c["impulse"])),
+                                     "bg_alpha": res[c["clip"]]["alpha"]} for c in clips},
+            "_res": res}
 
 
 def plot_example(clips, ev, path, title):
@@ -100,6 +106,64 @@ def plot_example(clips, ev, path, title):
     for a in ax:
         a.spines[["top", "right"]].set_visible(False)
     fig.tight_layout(); fig.savefig(path); plt.close(fig)
+
+
+SUBJ_COLORS = {"S01": "#257de0", "S02": "#f47230", "S03": "#2a9d8f", "S04": "#8e5bd8", "S05": "#191919"}
+
+
+def plot_experiments(results, path):
+    """실험 4개: 값마다 피험자별 MAE(색 = 피험자, 선으로 연결) + 피험자 평균(검은 막대)."""
+    import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt
+    fig, axes = plt.subplots(1, len(GRID), figsize=(4 * len(GRID), 3.6), dpi=130, sharey=True)
+    for ax, (exp_id, key, values) in zip(axes, GRID):
+        rows = results[exp_id]["rows"]; xs = np.arange(len(values)); labels = [str(v) for v in values]
+        subs = sorted(rows[labels[0]]["by_subject"])
+        for s in subs:
+            ys = [rows[l]["by_subject"][s]["mae_bpm"] for l in labels]
+            ax.plot(xs, ys, "-o", color=SUBJ_COLORS.get(s, "#888"), lw=1, ms=4, alpha=0.8, label=s)
+        means = [rows[l]["subject_mean_mae"] for l in labels]
+        ax.scatter(xs, means, marker="_", s=600, color="#191919", lw=2.5, zorder=5, label="subject mean")
+        for x, m in zip(xs, means):
+            ax.annotate(f"{m:.2f}", (x, m), textcoords="offset points", xytext=(8, 4), fontsize=8)
+        ch = str(results[exp_id]["chosen"])
+        ax.set_xticks(xs, [f"{l}{' *' if l == ch else ''}" for l in labels])
+        ax.set_title(f"{exp_id.split('_')[0]} · {key}", loc="left", fontsize=10)
+        ax.spines[["top", "right"]].set_visible(False); ax.grid(axis="y", color="#e5e5e5", lw=0.6)
+    axes[0].set_ylabel("MAE (bpm), lower is better"); axes[0].legend(frameon=False, fontsize=7)
+    fig.suptitle("dev (S01–S04) respiration-rate experiments  (* = chosen, carried to the next experiment)", x=0.01, ha="left", fontsize=10)
+    fig.tight_layout(); fig.savefig(path); plt.close(fig)
+
+
+def plot_test(clips, ev, path):
+    """test: 창별 예측 vs GT 산점도 + Bland-Altman (IR/RGB 구분)."""
+    import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt
+    from ism.metrics import bland_altman
+    col = {"IR": "#257de0", "RGB": "#f47230"}
+    fig, ax = plt.subplots(1, 2, figsize=(10, 4.2), dpi=130)
+    P, G = [], []
+    for mod in ("IR", "RGB"):
+        sel = [c for c in clips if c["modality"] == mod]
+        if not sel:
+            continue
+        p = np.concatenate([ev["_res"][c["clip"]]["pred"] for c in sel]); g = np.concatenate([ev["_res"][c["clip"]]["gt"] for c in sel])
+        ok = np.isfinite(p) & np.isfinite(g); P.append(p[ok]); G.append(g[ok])
+        ax[0].scatter(g[ok], p[ok], s=6, alpha=0.35, color=col[mod], label=f"{mod} ({len(sel)} clips)")
+        ax[1].scatter((p[ok] + g[ok]) / 2, p[ok] - g[ok], s=6, alpha=0.35, color=col[mod], label=mod)
+    P, G = np.concatenate(P), np.concatenate(G)
+    lo, hi = min(P.min(), G.min()) - 2, max(P.max(), G.max()) + 2
+    ax[0].plot([lo, hi], [lo, hi], color="#888", lw=1); ax[0].set_xlim(lo, hi); ax[0].set_ylim(lo, hi)
+    ax[0].set_xlabel("GT RR (bpm)"); ax[0].set_ylabel("predicted RR (bpm)"); ax[0].legend(frameon=False, fontsize=8)
+    ba = bland_altman(P, G)
+    for y, ls in ((ba["bias"], "-"), (ba["loa_low"], "--"), (ba["loa_high"], "--")):
+        ax[1].axhline(y, color="#191919", lw=1, ls=ls)
+    ax[1].annotate(f"bias {ba['bias']:.2f}, LoA [{ba['loa_low']:.1f}, {ba['loa_high']:.1f}]", (0.02, 0.95),
+                   xycoords="axes fraction", fontsize=8, va="top")
+    ax[1].set_xlabel("mean of pred and GT (bpm)"); ax[1].set_ylabel("pred − GT (bpm)")
+    for a in ax:
+        a.spines[["top", "right"]].set_visible(False)
+    fig.suptitle("test air125/S05 — 1 s step windows (overlapping, not independent)", x=0.01, ha="left", fontsize=10)
+    fig.tight_layout(); fig.savefig(path); plt.close(fig)
+    return ba
 
 
 def _strip(ev):
@@ -121,6 +185,8 @@ def main() -> int:
                                                               indent=2, default=float), encoding="utf-8")
         save_metrics("step4_test_S05", {"subject_mean_mae": ev["subject_mean_mae"], **ev["all"]}, {**params, **chosen})
         plot_example(clips, ev, out_f / "sig_step4_test_example.png", "test S05, chosen config")
+        ba = plot_test(clips, ev, out_f / "sig_step4_test_bland_altman.png")
+        print("Bland-Altman", {k: round(v, 2) for k, v in ba.items()})
         print("TEST S05", chosen, json.dumps(ev["all"], default=float))
         for k, v in ev["by_modality"].items():
             print(f"  {k}: MAE {v['mae_bpm']:.2f} Acc@3 {v['acc_within_3bpm']:.1%} breath F1 {v['breath_f1']:.2f}")
@@ -148,6 +214,7 @@ def main() -> int:
         print(f"  → {key} = {best}")
     (out_m / "step4_rr_results.json").write_text(json.dumps({"params": params, "dev": dev, "chosen": cur, **results},
                                                             ensure_ascii=False, indent=2, default=float), encoding="utf-8")
+    plot_experiments(results, out_f / "sig_step4_experiments.png")
     print("CHOSEN", cur)
     return 0
 

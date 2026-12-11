@@ -4,8 +4,8 @@ import pytest
 
 from ism.metrics import breath_matching, rate_errors, windowed_rates_from_events
 from ism.motion.flow import roi_motion
-from ism.respiration.rr import (bandpass, detect_breaths, estimate_rr, long_gap_alarm, principal_signal,
-                                subtract_reference)
+from ism.respiration.rr import (bandpass, detect_breaths, estimate_rr, long_gap_alarm, periodic_comb_ratio,
+                                principal_signal, subtract_reference)
 
 FS, H, W = 10.0, 270, 480
 
@@ -97,3 +97,13 @@ def test_long_gap_alarm():
     assert a[:80].sum() == 0 and a[80:100].all() and a[100:].sum() == 0   # 40 + 4 s = 80부터 다음 숨 100 전까지
     assert long_gap_alarm(ev, 150, fs, thr_s=7.0).sum() == 0
     assert long_gap_alarm([], 50, fs).sum() == 0
+
+
+def test_periodic_comb_ratio_separates_2s_spikes_from_breathing():
+    t = np.arange(600) / FS
+    breath = np.sin(2 * np.pi * (22 / 60) * t)
+    spikes = np.zeros_like(t); spikes[::20] = 1.0
+    noise = 0.05 * np.random.default_rng(3).standard_normal(t.size)
+    assert periodic_comb_ratio(breath + noise, FS) < 0.1
+    assert periodic_comb_ratio(spikes + noise, FS) > 0.6
+    assert np.isnan(periodic_comb_ratio(np.zeros(50), FS))
