@@ -71,3 +71,53 @@ def iter_frames(source, step: int = 1, max_frames: int | None = None, start: int
             idx += 1
     finally:
         cap.release()
+
+
+def keyframe_indices(path) -> list[int] | None:
+    """MP4/MOV 영상 트랙의 키프레임(sync sample) 번호 목록 (0부터). 설치 없이 표준 라이브러리로 `stss` box를 읽는다.
+
+    - 위치: moov/trak/mdia/minf/stbl/stss, 영상 트랙은 mdia/hdlr의 handler_type == 'vide'
+    - stss 항목은 1부터 세는 샘플 번호 → 0부터로 바꿔 반환. 샘플 순서는 디코딩 순서라서 B-frame이 있으면
+      표시 순서와 조금 다를 수 있다 (AIR 영상은 Step 3에서 확인, #12)
+    - stss가 없으면 "모든 샘플이 키프레임"이라는 뜻(MP4 규격) → None 반환
+    용도: RGB 15 fps 움직임 신호의 1 Hz(60 bpm) 피크가 GOP(키프레임 간격) 때문인지 확인 (#12)
+    """
+    import struct
+
+    def boxes(buf: bytes, start: int = 0, end: int | None = None):
+        i, end = start, len(buf) if end is None else end
+        while i + 8 <= end:
+            size, typ = struct.unpack(">I4s", buf[i:i + 8])
+            hdr = 8
+            if size == 1:
+                size = struct.unpack(">Q", buf[i + 8:i + 16])[0]; hdr = 16
+            elif size == 0:
+                size = end - i
+            if size < hdr:
+                break
+            yield typ.decode("latin-1"), i + hdr, i + size
+            i += size
+
+    def child(buf, s, e, name):
+        return next(((a, b) for t, a, b in boxes(buf, s, e) if t == name), None)
+
+    with open(path, "rb") as f:
+        data = f.read()   # AIR 클립은 수 MB라 통째로 읽는다
+    moov = child(data, 0, len(data), "moov")
+    if moov is None:
+        raise ValueError(f"moov box 없음: {path}")
+    for t, s, e in boxes(data, *moov):
+        if t != "trak":
+            continue
+        mdia = child(data, s, e, "mdia")
+        hdlr = mdia and child(data, *mdia, "hdlr")
+        if not hdlr or data[hdlr[0] + 8:hdlr[0] + 12] != b"vide":   # version/flags 4 + pre_defined 4
+            continue
+        minf = child(data, *mdia, "minf")
+        stbl = minf and child(data, *minf, "stbl")
+        stss = stbl and child(data, *stbl, "stss")
+        if not stss:
+            return None
+        n = struct.unpack(">I", data[stss[0] + 4:stss[0] + 8])[0]
+        return [v - 1 for v in struct.unpack(f">{n}I", data[stss[0] + 8:stss[0] + 8 + 4 * n])]
+    raise ValueError(f"영상 트랙 없음: {path}")

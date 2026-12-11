@@ -11,8 +11,8 @@
 # test는 알고리즘과 파라미터를 dev에서 모두 정한 뒤 최종 1회만 평가한다 (DECISIONS D009).
 
 dev:
-  # AIR-125, E:/Datasets/AIR125/AIR_125 (2026-12-11 다운로드). 99개 = IR 74 (10 fps) + RGB 25 (15 fps)
-  # 전부 1920x1080, 60 s (S03 001~005만 54 s). IR은 항상 10 fps, RGB는 항상 15 fps
+  # AIR-125, <air125>/AIR_125 (경로는 local.yaml, 2026-12-11 다운로드). 99개 = IR 74 (10 fps) + RGB 25 (15 fps)
+  # 전부 1920x1080, 60 s (S03 001~005만 54 s). IR은 항상 10 fps(S03 001~005는 9.997), RGB는 항상 15 fps. GOP 12. 2 s 주기 아티팩트 60/99 (DATASET.md)
   # 출처: outputs/logs/air125_video_scan.csv, docs/DATASET.md "실제 구조"
   #                 계    IR@10fps  RGB@15fps
   - air125/S01   #  21    10        11

@@ -4,8 +4,8 @@
 1) 호흡수(RR, breaths/min) 비교: 윈도우마다 예측 RR과 GT RR을 비교 (MAE, RMSE ...)
 2) 파형 비교: 추출한 움직임 신호와 GT 호흡 파형의 모양 비교 (상관계수, SNR)
 
-GT가 파형(waveform)으로 주어지면 `estimate_rate_fft`로 같은 윈도우 기준 RR 라벨을 만든 뒤 비교한다.
-AIR-400 HDF5의 실제 key/단위는 Phase 2에서 확인 후 docs/DATASET.md에 기록할 것.
+AIR GT 호흡수는 impulse(숨 마커) 간격으로 만든다: `windowed_rates_from_events` (D012).
+파형만 있는 GT라면 `windowed_rates`(FFT 피크)를 쓴다. 숨 단위 비교는 `breath_matching`.
 """
 from __future__ import annotations
 
@@ -145,3 +145,59 @@ def spectral_snr_db(signal, fs: float, band_hz=DEFAULT_BAND_HZ,
     if p_noise <= 0:
         return float("inf")
     return float(10 * np.log10(p_sig / p_noise))
+
+
+def windowed_rates_from_events(event_frames, fs: float, n_samples: int, win_s: float = 30.0,
+                               step_s: float = 1.0, min_events: int = 2) -> tuple[np.ndarray, np.ndarray]:
+    """숨 이벤트(프레임 번호) → 슬라이딩 윈도우별 RR. **D012 GT 호흡수 정의.**
+
+    RR = 60·fs / mean(diff(창 안 이벤트 프레임 번호)) = 60·fs·(k−1) / (f_k − f_1)
+    - 창 안 이벤트가 min_events(=2)개 미만이면 NaN (간격을 정의할 수 없음)
+    - "창 안 개수 × 60/창 길이" 방식은 30 s 창에서 숨 1개 차이가 2 bpm으로 양자화돼서 기각 (D012)
+    - 창 위치는 `windowed_rates`와 같다 (시작 = 0, step, ...; 중심 = (start + win/2)/fs) → 예측과 같은 창으로 비교 가능
+    - 이벤트 범위: start ≤ f < start + win
+    GT(impulse)와 예측(피크 간격 방식, #13 (B))에 같은 함수를 쓴다.
+    """
+    ev = np.sort(np.asarray(event_frames, float).ravel())
+    win, step = int(round(win_s * fs)), max(1, int(round(step_s * fs)))
+    if n_samples < win:
+        return np.array([]), np.array([])
+    starts = np.arange(0, n_samples - win + 1, step)
+    lo = np.searchsorted(ev, starts, side="left")
+    hi = np.searchsorted(ev, starts + win, side="left")
+    rates = np.full(starts.size, np.nan)
+    for i, (a, b) in enumerate(zip(lo, hi)):
+        if b - a >= max(2, min_events):
+            rates[i] = 60.0 * fs * (b - a - 1) / (ev[b - 1] - ev[a])
+    return (starts + win / 2) / fs, rates
+
+
+def breath_matching(pred_times_s, gt_times_s, tol_s: float = 0.5) -> dict:
+    """숨 단위 매칭: 예측 숨 시점과 GT 숨 시점(impulse)을 |Δt| ≤ tol_s 안에서 1:1로 짝짓는다.
+
+    - 가까운 쌍부터 greedy로 짝짓는다 (한 시점은 한 번만). 1차원 시점이고 tol이 숨 간격의 절반보다 작으면 최적 매칭과 같다
+    - tol_s 기본 0.5 s: 영유아 RR 상한 60 bpm(간격 1 s)의 절반 → 한 예측이 이웃한 두 GT 숨 모두에 가까울 수 없게
+    - TP = 매칭 수, FP = 남은 예측, FN = 남은 GT
+    - dt = pred − gt (양수면 예측이 늦음). mean_abs_dt_s는 매칭된 쌍만으로 계산
+    RR 오차(rate_errors)가 맞아도 숨 시점이 어긋날 수 있어서, 숨 하나하나를 맞추는지 따로 본다.
+    """
+    p = np.sort(np.asarray(pred_times_s, float).ravel())
+    g = np.sort(np.asarray(gt_times_s, float).ravel())
+    pairs = []
+    if p.size and g.size:
+        d = np.abs(p[:, None] - g[None, :])
+        cand = np.argwhere(d <= tol_s)
+        order = np.argsort(d[cand[:, 0], cand[:, 1]], kind="stable")
+        used_p, used_g = set(), set()
+        for i, j in cand[order]:
+            if i not in used_p and j not in used_g:
+                used_p.add(i); used_g.add(j); pairs.append((i, j))
+    tp = len(pairs)
+    fp, fn = int(p.size - tp), int(g.size - tp)
+    prec = tp / p.size if p.size else float("nan")
+    rec = tp / g.size if g.size else float("nan")
+    f1 = 2 * prec * rec / (prec + rec) if tp else (0.0 if (p.size or g.size) else float("nan"))
+    dt = np.array([p[i] - g[j] for i, j in pairs])
+    return {"tp": tp, "fp": fp, "fn": fn, "precision": prec, "recall": rec, "f1": f1,
+            "mean_abs_dt_s": float(np.mean(np.abs(dt))) if tp else float("nan"),
+            "mean_dt_s": float(np.mean(dt)) if tp else float("nan"), "tol_s": tol_s}

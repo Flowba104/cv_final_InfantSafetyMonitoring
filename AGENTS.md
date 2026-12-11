@@ -10,9 +10,10 @@
 - 현재 단계와 다음 작업: `docs/PROGRESS.md`를 먼저 읽는다.
 
 ## 2. 환경
-- Windows, Python 3.11 venv: `E:/Environments/ism` (활성화: `E:\Environments\ism\Scripts\activate`)
-- 데이터·가중치는 **프로젝트 밖**(`E:/Datasets`, `E:/Models`)에 두고 `configs/local.yaml`로 경로 지정
-- 캐시는 E드라이브: `PIP_CACHE_DIR, TORCH_HOME, HF_HOME, YOLO_CONFIG_DIR = E:/Cache/...`
+- Windows, Python 3.11 venv. **기기마다 드라이브가 다르다** (데스크톱 E:, 노트북 D: 등). 실제 경로는 각 기기의 `configs/local.yaml`을 참고한다 (예시: `configs/local.example.yaml`)
+- 데이터·가중치·venv는 **프로젝트 밖**, C:가 아닌 여유 있는 드라이브에 `<드라이브>/Datasets`, `<드라이브>/Models`, `<드라이브>/Environments/ism`으로 둔다
+- 캐시도 같은 드라이브: `PIP_CACHE_DIR, TORCH_HOME, HF_HOME, YOLO_CONFIG_DIR = <드라이브>/Cache/...` (C: 기본 캐시 금지)
+- 코드·스크립트에 드라이브 경로를 쓰지 않는다 → `ism.config.load_config()`
 - 설치는 `pip install -r requirements.txt` + `pip install -e .`
 
 ## 3. 구조
@@ -46,6 +47,7 @@ python experiments/exp001_xxx.py                # 실험 실행
 - 원본 영유아 영상·프레임·얼굴 crop을 **git에 커밋하지 않는다** (.gitignore 확인)
 - 원본 영상/프레임을 **외부 API·웹 서비스에 업로드하지 않는다**
 - 개인 식별·재식별 시도 금지. 보고서용 그림은 블러/스켈레톤/신호 그래프 위주
+- **`sig_` 그림에는 프레임 금지.** git에 올릴 수 있는 그림은 `outputs/figures/sig_<step>_<내용>.png|svg`(신호·파형·스펙트럼·통계 그래프)와 `outputs/metrics/*.json`뿐이다. 영상 프레임·crop·오버레이가 한 픽셀이라도 들어간 그림은 `frame_*`/`overlay_*` 이름으로 저장해 계속 git 제외
 - 데이터 이용약관이 불명확하면 다운로드·사용 전에 사용자에게 확인
 - 데이터 구조를 **추측하지 않는다**: 실제 파일을 `inspect_dataset.py`로 확인 → `docs/DATASET.md`에 기록 → 그다음 로더 구현
 

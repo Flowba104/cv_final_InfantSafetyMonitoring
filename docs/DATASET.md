@@ -2,9 +2,9 @@
 
 ## 저장 위치 (프로젝트 밖)
 ```
-E:/Datasets/AIR400   E:/Datasets/AIR125   E:/Models
+<X>:/Datasets/AIR400   <X>:/Datasets/AIR125   <X>:/Models      (데스크톱 X=E, 노트북 X=D)
 ```
-경로는 `configs/local.yaml`에서 지정한다. 원본은 읽기 전용으로 다루고 git에 넣지 않는다.
+경로는 기기별 `configs/local.yaml`에서 지정한다. 원본은 읽기 전용으로 다루고 git에 넣지 않는다.
 
 ## AIR-400 / AIR-125 (주력)
 - 코드: https://github.com/michaelwwan/air-400 (MIT — **코드에만 적용**)
@@ -42,7 +42,7 @@ E:/Datasets/AIR400   E:/Datasets/AIR125   E:/Models
 3. **인용**: 보고서와 발표에 Song et al., WACV 2026 (arXiv:2512.06888)을 인용. AIR-125 원 논문(Manne et al.)도 함께 인용
 4. **시각 자료**: 보고서와 발표에는 블러 처리한 이미지와 신호 그래프만 사용. 원본 프레임이나 얼굴은 쓰지 않음
 
-### 실제 구조 (AIR-125) — 초안, 2026-12-11 확인
+### 실제 구조 (AIR-125) — 확정, 2026-12-11 (Step 2에서 노트북으로 전수 재확인, #6)
 확인 방법: `scripts/inspect_dataset.py E:/Datasets/AIR125 --max-videos 5 --max-h5 5` (→ `outputs/logs/inspect_AIR125.md`)
 + 99개 영상 전체 스캔 (각 영상에서 12프레임 샘플, 채널 간 차이·채도, HDF5 길이 → `outputs/logs/air125_video_scan.csv`, git 제외)
 - **폴더 규칙**: `E:/Datasets/AIR125/AIR_125/S0N/NNN.mp4` + 같은 이름의 `NNN.hdf5` (3자리 0 채움)
@@ -58,13 +58,31 @@ E:/Datasets/AIR400   E:/Datasets/AIR125   E:/Models
   | S04 | 25 | 0 | 25 |
   | S05 | 10 | 9 | 19 |
   | **계** | **74** | **25** | 99 |
-  - **IR = 전부 10 fps, RGB = 전부 15 fps** (예외 없음). 논문의 "IR recordings are constrained to 10 fps"와 일치
+  - **IR = 전부 10 fps(S03 001~005는 컨테이너 fps 9.997), RGB = 전부 15 fps**. 논문의 "IR recordings are constrained to 10 fps"와 일치
   - 논문의 AIR-125 통계(59.2% IR = 74/125, 30 fps 20.8% = 26/125)와 비교하면 IR 74개가 정확히 일치함. 30 fps 26개는 받지 않은 S06~S08(26개)로 추정 (미검증)
   - IR 영상도 채널 차이가 0이 아님 (4.6~4.9). 색 틴트나 압축 때문으로 추정되며, 로더에서는 회색조로 변환해 쓰는 것을 검토
-- **HDF5** (S01 001~005 확인): key `filename`(scalar, object), `impulse`(N,) float64 0/1, `respiration`(N,) float64 0~0.1995
-  - **99개 전부 `respiration` 길이 = 영상 프레임 수** → GT가 프레임 단위로 샘플링됨 (fs = 영상 fps로 추정, Step 2에서 검증)
-  - `impulse`는 호흡 이벤트 위치 표시로 보임. `respiration`은 그것을 평활화한 파형으로 보임 (미검증, Step 2에서 확인)
+  - 로더 판정은 HSV 채도 평균(영상 전체 10프레임) < 28 → IR (D011). 노트북 재측정: IR 5.7~22.7, RGB 33.3~53.5 → 74 / 25로 위 표와 일치
+- **HDF5** (99개 전수): key `filename`(scalar, bytes), `impulse`(N,) float64 0/1, `respiration`(N,) float64 0~0.1995
+  - **GT 길이 N = 디코딩 프레임 수 = 컨테이너 frame_count (99/99)** → GT 샘플 i = 영상 프레임 i, fs = 영상 fps (D011)
+  - **`filename`은 클립 파일명이 아니라 원본 녹화 파일명** (예: `S01/001` → `nooie_20230116-095602@300000-3.mp4`). 99개 모두 서로 다름. `@300000-3`은 원본 5분 녹화의 몇 번째 조각인지로 보임(미검증)
+  - **`impulse` = 숨 한 번마다 1인 마커**: 내부 impulse 2375/2375개가 `respiration` 극대와 같은 프레임. 경계 프레임(0 또는 N−1)의 impulse 6개도 값이 최대 0.1995. impulse가 없는 극대 0개
+  - **`respiration` = impulse에 고정 커널(폭 15프레임, 최대 0.1995, 가우시안 모양)을 씌운 합성 파형** (73/99 완전 일치, 26개는 클립 처음·끝 6프레임 안에서만 차이 = 클립 밖 숨의 꼬리). 진폭·깊이 정보 없음 (D014)
+  - GT 호흡수 정의: impulse 간격 기반 (D012, `windowed_rates_from_events`)
+  - 확인 스크립트: `scripts/analyze_air125_gt.py` → `outputs/metrics/step2_gt_stats.json`, `outputs/figures/sig_step2_gt_*.png`
 - **이상한 점 / 누락**: S03의 54 s 영상 5개, S08에 001.hdf5 없음. 그 외 누락은 없음
+- **영상 인코딩 특성** (Step 2, `scripts/plot_sync_step2.py`, `outputs/figures/sig_step2_sync_*.png`)
+  - **GOP = 12프레임 (99/99, RGB·IR 모두)**. MP4 `stss` 직접 파싱 (`ism.io.video.keyframe_indices`). RGB 15 fps → 0.8 s(75 bpm), IR 10 fps → 1.2 s(50 bpm)
+  - **프레임 대부분이 직전 프레임과 거의 같다**: S01/001 899개 중 679개가 평균 차이 < 0.2 (gray). 저비트레이트 인코딩이 작은 움직임을 버리고, 변화가 키프레임에 몰림 (키프레임 차분 평균이 나머지의 4~8배)
+  - **2 s 주기 전역 스파이크**: 프레임 차분이 정확히 2 s마다(프레임 번호 ≡ 위상 mod 2·fps) 크게 튄다. 키프레임과 무관. 강한 클립 **60/99** (스파이크 ≥ 20개, 그중 80% 이상이 한 위상): S02 15/15, S04 23/25, S03 14/19, S01-RGB 4/11, S05-RGB 4/9, **S01-IR 0/10, S05-IR 0/10**. 원인 미확인 (카메라 원본 스트림의 2 s 키프레임이 재인코딩 뒤에도 남았다는 가설, 미검증)
+  - 이 스파이크가 스펙트럼에서 30/60/90/120/150 bpm 빗살을 만든다 → #12의 "60 bpm 피크"는 GOP가 아니라 이 0.5 Hz 아티팩트의 2차 고조파. **기본파 30 bpm은 영유아 RR 대역 안**
+
+### 한계 (Step 2 정리, 보고서에 명시)
+1. **GT는 숨 시점(impulse)뿐이다.** `respiration`은 impulse × 고정 커널인 합성 파형이라 호흡 깊이·진폭이 없다 (D014). "호흡 움직임 신호 약화"를 진폭으로 평가할 GT가 없음
+2. **dev에 느린 호흡이 거의 없다**: 30 s 창 RR 17.5~42.7 bpm, 15 bpm 미만 창 0%. 간격 > 4 s는 12번(0.53%), > 5 s는 3번(전부 IR). 이상 감지(긴 간격) 평가에는 표본이 매우 적다
+3. **영상 압축 아티팩트**: GOP 12와 2 s 주기 전역 스파이크(60/99)가 RR 대역 안에 성분을 만든다. 움직임 신호 기반 방법은 이를 처리해야 하며, 결과를 피험자별로 보면 아티팩트 유무가 섞여 있다
+4. **클립 경계**: GT가 긴 원본 녹화에서 만들어진 뒤 잘려서, 클립 처음·끝의 숨은 impulse 없이 파형 꼬리만 있을 수 있다(26/99). D012 창 RR에는 영향 작음(창 안 impulse만 사용)
+5. **dev 규모**: 5명, 99개(IR 74 / RGB 25), RGB는 3명(S01·S02·S05)뿐. RGB 수치는 피험자 3명 기준이라 일반화가 약함
+6. `filename` 키는 원본 녹화 이름이라 클립 식별에 쓰지 않는다 (클립 ID = 폴더/파일명)
 
 ### AIR-400 확장분 서버 구성 (다운로드 없이 디렉터리 목록만 확인, 2026-12-11)
 | 피험자 | mp4 | `out/*.hdf5` | 클립 크기 |
