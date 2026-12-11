@@ -36,6 +36,8 @@ def main() -> int:
     rows = []
     for split, subs in (("dev", dev), ("test", test)):
         clips = exp002.load_clips(cfg, subs)
+        if not clips:
+            continue
         ev = exp002.evaluate(clips, chosen)
         for c in clips:
             pc = ev["per_clip"][c["clip"]]; rs = roi_stats.get(c["clip"], {}); m = c["m"]

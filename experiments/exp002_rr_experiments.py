@@ -10,6 +10,7 @@
   exp005 창 길이: 10 / 20 / 30 s
 선택 기준: 피험자 평균 MAE (METRICS 집계 규칙: 피험자별로 창을 모아 rate_errors → 피험자 평균). 동률이면 Acc@3
 경보: 숨 간격 > 4 s (`long_gap_alarm`), 예측 숨 = 대역통과 신호 피크, GT = impulse. event_metrics(tolerance 2 s)
+신호: flow 주성분의 누적합(변위, D019). 실험 전 dev 점검에서 속도 신호는 S01에서 호흡수 2배(고조파)를 골라 고정 수정함
 
 출력: outputs/metrics/exp002..005_*.json + step4_rr_results.json (+ --final: step4_test_S05.json)
 신호 그래프: outputs/figures/sig_step4_*.png (프레임 없음)
@@ -34,7 +35,7 @@ GRID = [("exp002_roi", "roi", ["torso", "official", "body"]),
         ("exp003_bg", "bg", [False, True]),
         ("exp004_method", "method", ["fft", "peak"]),
         ("exp005_window", "win_s", [10.0, 20.0, 30.0])]
-FIXED = {"band_hz": [0.25, 1.5], "step_s": 1.0, "prominence_k": 0.5, "alarm_gap_s": 4.0, "event_tol_s": 2.0,
+FIXED = {"signal": "disp", "band_hz": [0.25, 1.5], "step_s": 1.0, "prominence_k": 0.5, "alarm_gap_s": 4.0, "event_tol_s": 2.0,
          "breath_tol_s": 0.5, "scale": 0.25}
 
 
@@ -56,7 +57,7 @@ def load_clips(cfg, subjects) -> list[dict]:
 def run_clip(c, cfg_run) -> dict:
     return analyze_clip(c["m"], c["impulse"], c["fps"], c["n"], cfg_run["roi"], cfg_run["bg"], cfg_run["method"],
                         cfg_run["win_s"], FIXED["step_s"], FIXED["band_hz"], FIXED["prominence_k"], FIXED["alarm_gap_s"],
-                        FIXED["event_tol_s"], FIXED["breath_tol_s"])
+                        FIXED["event_tol_s"], FIXED["breath_tol_s"], FIXED["signal"])
 
 
 def evaluate(clips, cfg_run) -> dict:

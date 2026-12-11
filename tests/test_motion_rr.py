@@ -5,7 +5,7 @@ import pytest
 from ism.metrics import breath_matching, rate_errors, windowed_rates_from_events
 from ism.motion.flow import roi_motion
 from ism.respiration.rr import (bandpass, detect_breaths, estimate_rr, long_gap_alarm, periodic_comb_ratio,
-                                principal_signal, subtract_reference)
+                                principal_signal, subtract_reference, to_displacement)
 
 FS, H, W = 10.0, 270, 480
 
@@ -107,3 +107,32 @@ def test_periodic_comb_ratio_separates_2s_spikes_from_breathing():
     assert periodic_comb_ratio(breath + noise, FS) < 0.1
     assert periodic_comb_ratio(spikes + noise, FS) > 0.6
     assert np.isnan(periodic_comb_ratio(np.zeros(50), FS))
+
+
+def _asym_breathing(bpm, fs, n, rise=0.2):
+    """빨리 들이쉬고(주기의 rise) 천천히 내쉬는 비대칭 변위 파형."""
+    ph = (np.arange(n) / fs * bpm / 60) % 1.0
+    return np.where(ph < rise, ph / rise, (1 - ph) / (1 - rise)) ** 3
+
+
+def test_displacement_fixes_harmonic_doubling_of_velocity():
+    fs, n, bpm = 10.0, 600, 20.0
+    d = _asym_breathing(bpm, fs, n)
+    v = np.diff(d, prepend=d[0])                              # flow = 속도
+    assert np.allclose(to_displacement(v) - to_displacement(v).mean(), d - d.mean(), atol=1e-3)   # 평균 제거로 생기는 아주 작은 선형 표류 허용
+    _, r_vel, _ = estimate_rr(bandpass(v, fs), fs, "fft", win_s=30)
+    _, r_disp, _ = estimate_rr(bandpass(to_displacement(v), fs), fs, "fft", win_s=30)
+    assert abs(np.nanmedian(r_disp) - bpm) < 1.0
+    assert abs(np.nanmedian(r_vel) - 2 * bpm) < 1.0            # 속도 신호는 2차 고조파를 고른다 (D019의 원인 재현)
+
+
+def test_analyze_clip_signal_option():
+    from ism.respiration.rr import analyze_clip
+    fs, n, bpm = 10.0, 600, 20.0
+    d = _asym_breathing(bpm, fs, n); v = np.diff(d, prepend=d[0]).astype(np.float32)
+    m = {f"{k}_{a}": (v if a == "fy" else 0.05 * v) for k in ("torso", "body", "official") for a in ("fx", "fy")}
+    m |= {"bg_fx": np.zeros(n, np.float32), "bg_fy": np.zeros(n, np.float32)}
+    imp = np.arange(int(0.2 * 3 * fs), n, int(3 * fs))
+    r = analyze_clip(m, imp, fs, n, bg=True)
+    assert r["rate"]["mae_bpm"] < 1.0
+    assert analyze_clip(m, imp, fs, n, signal="vel")["rate"]["mae_bpm"] > 10

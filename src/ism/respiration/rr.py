@@ -42,6 +42,18 @@ def principal_signal(fx, fy) -> np.ndarray:
     return s
 
 
+def to_displacement(v) -> np.ndarray:
+    """프레임 간 flow(속도, px/frame) → 누적합(변위, px). D019.
+
+    flow는 위치의 미분이라 주파수 f 성분의 진폭이 f배로 커진다 (미분 = 주파수 영역에서 j2πf 곱).
+    숨 파형이 비대칭(빨리 들이쉬고 천천히 내쉼)이면 2차 고조파가 있고, 속도 신호에서는 그 고조파가 2배로 강조되어
+    FFT가 호흡수의 2배를 고를 수 있다. 누적합으로 변위로 되돌리면 기본 주파수가 다시 우세해진다.
+    누적합의 느린 표류(drift)는 뒤의 대역통과(0.25 Hz 하한)가 지운다.
+    """
+    v = _fill_nan(np.asarray(v, float))
+    return np.cumsum(v - v.mean())
+
+
 def subtract_reference(x, ref) -> tuple[np.ndarray, float]:
     """배경 보정: x − α·ref, α = ⟨x,ref⟩/⟨ref,ref⟩ (최소제곱). 화면 전체에 공통인 성분(2 s 주기 잡음 등)을 뺀다.
 
@@ -110,13 +122,17 @@ def long_gap_alarm(event_frames, n_frames: int, fs: float, thr_s: float = 4.0) -
 def analyze_clip(motion: dict, impulse_frames, fs: float, n: int, roi: str = "torso", bg: bool = False,
                  method: str = "fft", win_s: float = 30.0, step_s: float = 1.0, band_hz=(0.25, 1.5),
                  prominence_k: float = 0.5, alarm_gap_s: float = 4.0, event_tol_s: float = 2.0,
-                 breath_tol_s: float = 0.5) -> dict:
-    """클립 하나: 움직임 캐시(motion.npz 내용) + GT impulse → 신호·호흡수·숨·경보와 지표. 실험 스크립트와 앱이 같이 쓴다."""
+                 breath_tol_s: float = 0.5, signal: str = "disp") -> dict:
+    """클립 하나: 움직임 캐시(motion.npz 내용) + GT impulse → 신호·호흡수·숨·경보와 지표. 실험 스크립트와 앱이 같이 쓴다.
+
+    signal: "disp"(기본, flow 누적합 = 변위, D019) | "vel"(flow 그대로 = 속도, D019 이전 방식)
+    """
     from ism.metrics import breath_matching, event_metrics, rate_errors
-    x = principal_signal(motion[f"{roi}_fx"], motion[f"{roi}_fy"])
+    conv = to_displacement if signal == "disp" else (lambda v: v)
+    x = conv(principal_signal(motion[f"{roi}_fx"], motion[f"{roi}_fy"]))
     alpha = 0.0
     if bg:
-        x, alpha = subtract_reference(x, principal_signal(motion["bg_fx"], motion["bg_fy"]))
+        x, alpha = subtract_reference(x, conv(principal_signal(motion["bg_fx"], motion["bg_fy"])))
     xf = bandpass(x, fs, band_hz)
     cen, pred, peaks = estimate_rr(xf, fs, method, win_s, step_s, band_hz, prominence_k)
     _, gt = windowed_rates_from_events(impulse_frames, fs, n, win_s, step_s)
