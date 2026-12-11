@@ -41,8 +41,15 @@ class FakeSt(types.ModuleType):
     def columns(self, spec):
         return [self] * (spec if isinstance(spec, int) else len(spec))
 
-    def empty(self):
-        return types.SimpleNamespace(container=nullcontext)
+    def empty(self):                       # placeholder: container() + 모든 출력 함수 (image, altair_chart, ...)
+        fake = self
+
+        class _Slot:
+            container = staticmethod(nullcontext)
+
+            def __getattr__(self, name):
+                return getattr(fake, name)
+        return _Slot()
 
     def selectbox(self, label, options, format_func=str, key=None, **k):
         [format_func(o) for o in options]
@@ -75,10 +82,17 @@ def _make_cache(tmp: Path, n=300, fps=10.0):
     m = {f"{k}_{a}": (s if a == "fy" else 0.1 * s) for k in ("body", "torso", "official") for a in ("fx", "fy")}
     m |= {"bg_fx": np.zeros(n, np.float32), "bg_fy": np.zeros(n, np.float32)}
     np.savez(cache / "motion" / "air125_S01_001.npz", **m, fps=fps, n_frames=n, scale=0.25)
-    box = [100.0, 100.0, 300.0, 400.0]
-    roi = {"clip": "S01/001", "modality": "IR", "fps": fps, "n_frames": n, "bg": [500, 50, 600, 150], "bg_ok": True,
-           "dets": [{"body": box, "face": None}] * 30, "torso_rule": ["fallback"] * n,
-           **{k: [box] * n for k in ("body", "torso", "official")}, "face": [[np.nan] * 4] * n}
+    import cv2                                               # 합성 영상 320x180 (원본 좌표계 = 이 크기)
+    vw = cv2.VideoWriter(str(root / "001.mp4"), cv2.VideoWriter_fourcc(*"mp4v"), fps, (320, 180))
+    rng = np.random.default_rng(0); base = (rng.random((180, 320, 3)) * 255).astype(np.uint8)
+    for k in range(n):
+        vw.write(np.roll(base, int(round(2 * np.sin(2 * np.pi * 0.33 * k / fps))), axis=0))
+    vw.release()
+    body, torso = [60.0, 40.0, 260.0, 170.0], [120.0, 80.0, 220.0, 150.0]
+    roi = {"clip": "S01/001", "modality": "IR", "fps": fps, "n_frames": n, "frame_shape": [180, 320],
+           "bg": [270, 10, 315, 60], "bg_ok": True,
+           "dets": [{"body": body, "face": None}] * 30, "torso_rule": ["fallback"] * n,
+           "body": [body] * n, "torso": [torso] * n, "official": [torso] * n, "face": [[70.0, 45.0, 110.0, 85.0]] * n}
     (cache / "roi" / "air125_S01_001.json").write_text(json.dumps(roi), encoding="utf-8")
     local = tmp / "local.yaml"
     local.write_text(f"paths:\n  air125: '{(tmp / 'AIR125').as_posix()}'\n  cache: '{cache.as_posix()}'\n", encoding="utf-8")
@@ -105,11 +119,13 @@ def test_app_runs_all_tabs(tmp_path, monkeypatch, with_metrics, play):
     local = _make_cache(tmp_path)
     monkeypatch.setenv("ISM_LOCAL_CONFIG", str(local))
     monkeypatch.setenv("ISM_METRICS_DIR", str(_metrics(tmp_path) if with_metrics else tmp_path / "none"))
-    fake = FakeSt({"mon_play": play})
+    fake = FakeSt({"mon_play": play, "vid_play": play})
     monkeypatch.setitem(sys.modules, "streamlit", fake)
     monkeypatch.setattr("time.sleep", lambda s: None)
     runpy.run_path(str(APP), run_name="__main__")
     assert fake.calls.count("line_chart") >= 4                  # 모니터 1+ / 분석 4
+    assert "altair_chart" in fake.calls and "error" not in fake.calls   # 영상 탭: 신호 그래프, 영상 열기 성공
+    assert fake.calls.count("image") >= (10 if play else 1)     # 영상 탭 프레임 (재생 시 여러 장)
     assert "metric" in fake.calls
     if with_metrics:
         assert fake.calls.count("dataframe") >= 4               # ROI 위치 + exp001 + exp002 + test

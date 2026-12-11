@@ -26,8 +26,10 @@
 - test 평가 1회 재실행: 첫 실행 때 요약 저장이 상세 결과 파일을 덮어써서 이름만 고치고 같은 설정으로 다시 실행 (수치 동일, EXPERIMENTS에 기록)
 - **streamlit 미설치** (패키지 설치는 사용자 승인 필요) → 앱은 가짜 streamlit 모듈로 세 탭 코드가 끝까지 도는지만 테스트함 (`tests/test_app_smoke.py`). 실제 화면은 아직 확인 안 됨
 
+**추가 (16:20, #18)**: streamlit 1.68.0 설치(사용자 승인), 앱에 **영상 탭** 추가 — 클립 재생/프레임 이동, 박스(몸 파랑·얼굴 노랑·torso 초록·배경 회색), torso flow HSV/화살표, 얼굴 블러, 신호 그래프 + 현재 위치 + GT impulse + 예측/GT 호흡수. AppTest 무예외, 재생 약 실시간. 화면은 사용자가 확인 (Claude는 프레임을 열지 않음)
+
 **직접 해야 하는 것**
-1. streamlit 설치 후 앱 확인: `$env:TEMP='D:\Cache\tmp'; $env:TMP='D:\Cache\tmp'; pip install streamlit` → `streamlit run app/streamlit_app.py` (약 60 MB). 발표 시연은 "프레임 표시" 체크박스를 끈 상태로
+1. (설치 완료, 앱 실행 중 http://localhost:8501) 앱 확인. 다시 켤 때: `$env:TEMP='D:\Cache\tmp'; $env:TMP='D:\Cache\tmp'; pip install streamlit` → `streamlit run app/streamlit_app.py` (약 60 MB). 발표 시연은 "프레임 표시" 체크박스를 끈 상태로
 2. `docs/REPORT.md` 3.2절 **강의 토픽 이름을 실제 강의 주차·토픽에 맞게 수정** (일반적인 CV 강의 기준으로 적어 둠)
 3. 보고서 저자·학번, AIR-125 원 논문(Manne et al.) 서지사항 보완
 4. 슬라이드 제작 (`docs/SLIDES_OUTLINE.md` 14장 목차, 그림은 `outputs/figures/sig_*`만). 파이프라인 도식은 새로 그려야 함
