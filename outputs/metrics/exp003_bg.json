@@ -1,0 +1,31 @@
+{
+  "exp_id": "exp003_bg",
+  "timestamp": "2026-12-11T15:42:13",
+  "params": {
+    "signal": "disp",
+    "band_hz": [
+      0.25,
+      1.5
+    ],
+    "step_s": 1.0,
+    "prominence_k": 0.5,
+    "alarm_gap_s": 4.0,
+    "event_tol_s": 2.0,
+    "breath_tol_s": 0.5,
+    "scale": 0.25,
+    "device": "laptop-MX250",
+    "base": {
+      "roi": "torso",
+      "bg": false,
+      "method": "fft",
+      "win_s": 30.0
+    },
+    "variable": "bg"
+  },
+  "metrics": {
+    "False_subject_mean_mae": 2.350892084226758,
+    "True_subject_mean_mae": 2.46144355893892,
+    "False_acc3": 0.726530612244898,
+    "True_acc3": 0.7048979591836735
+  }
+}

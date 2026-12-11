@@ -1,0 +1,40 @@
+{
+  "exp_id": "step4_test_S05_summary",
+  "timestamp": "2026-12-11T15:42:43",
+  "params": {
+    "signal": "disp",
+    "band_hz": [
+      0.25,
+      1.5
+    ],
+    "step_s": 1.0,
+    "prominence_k": 0.5,
+    "alarm_gap_s": 4.0,
+    "event_tol_s": 2.0,
+    "breath_tol_s": 0.5,
+    "scale": 0.25,
+    "device": "laptop-MX250",
+    "roi": "torso",
+    "bg": false,
+    "method": "fft",
+    "win_s": 30.0
+  },
+  "metrics": {
+    "subject_mean_mae": 0.774916841059383,
+    "n_clips": 19,
+    "mae_bpm": 0.774916841059383,
+    "rmse_bpm": 1.3099497659714616,
+    "bias_bpm": -0.1152625753253809,
+    "acc_within_3bpm": 0.9490662139219015,
+    "coverage": 1.0,
+    "n_windows": 589,
+    "breath_precision": 0.47575057736720555,
+    "breath_recall": 0.4282744282744283,
+    "breath_f1": 0.4507658643326039,
+    "breath_mean_abs_dt_s": 0.1627599922889771,
+    "alarm_gt_events": 0,
+    "alarm_detected": 0,
+    "alarm_false": 4,
+    "alarm_false_per_hour": 12.631578947368421
+  }
+}
