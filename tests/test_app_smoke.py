@@ -23,6 +23,7 @@ class FakeSt(types.ModuleType):
         super().__init__("streamlit")
         self.calls = []
         self.overrides = overrides or {}
+        self.session_state = {}
 
     def _rec(self, name, *a, **k):
         self.calls.append(name)
@@ -119,13 +120,15 @@ def test_app_runs_all_tabs(tmp_path, monkeypatch, with_metrics, play):
     local = _make_cache(tmp_path)
     monkeypatch.setenv("ISM_LOCAL_CONFIG", str(local))
     monkeypatch.setenv("ISM_METRICS_DIR", str(_metrics(tmp_path) if with_metrics else tmp_path / "none"))
-    fake = FakeSt({"mon_play": play, "vid_play": play})
+    fake = FakeSt({"mon_play": play, "vid_play": play, "ac_play": play})
     monkeypatch.setitem(sys.modules, "streamlit", fake)
     monkeypatch.setattr("time.sleep", lambda s: None)
     runpy.run_path(str(APP), run_name="__main__")
     assert fake.calls.count("line_chart") >= 4                  # 모니터 1+ / 분석 4
     assert "altair_chart" in fake.calls and "error" not in fake.calls   # 영상 탭: 신호 그래프, 영상 열기 성공
-    assert fake.calls.count("image") >= (10 if play else 1)     # 영상 탭 프레임 (재생 시 여러 장)
+    assert fake.calls.count("image") >= (20 if play else 2)     # Video + Alert Cases 프레임 (재생 시 여러 장)
+    assert fake.calls.count("altair_chart") >= 2                # Video + Alert Cases 신호 그래프
+    assert "button" in fake.calls                               # Alert Cases 대표 사례 버튼
     assert "metric" in fake.calls
     if with_metrics:
         assert fake.calls.count("dataframe") >= 4               # ROI 위치 + exp001 + exp002 + test
