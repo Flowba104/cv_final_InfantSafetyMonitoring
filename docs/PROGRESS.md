@@ -1,14 +1,47 @@
 # PROGRESS
 
+## ☀ 일어나서 볼 것 (2026-12-11 16시대 작성, 마감 23:00)
+**완료한 것** (모두 테스트 57 passed, 데이터 파일 검사 0건 확인 후 커밋·push)
+- ROI 검출 99클립 (exp001) → 움직임 캐시 99클립 → dev 실험 4개 (exp002~005) → **S05 test 1회** → 경보 사건 평가 (exp006) → 실패 분석 → Streamlit 앱 3탭 → `docs/REPORT.md` 초안 → `docs/SLIDES_OUTLINE.md`
+- PR #15 (Step 3) · PR #16 (Step 4~5) merge commit 방식 merge (아래 "merge 기록" 참고)
+
+**핵심 수치**
+| | 값 |
+|---|---|
+| ROI 검출 (99클립) | 몸 98.5%, 얼굴 64.4% (IR 56% / RGB 89%), jitter 10.7 → 5.2 px |
+| 선택된 설정 (dev로 고름) | torso ROI, 배경 보정 off, FFT, 30 s 창, 변위 신호 |
+| dev 피험자 평균 MAE | **2.35 ± 0.92 bpm** (torso 2.35 / official 2.97 / body 3.33) |
+| **test S05 (1회)** | **MAE 0.77 bpm, Acc@3 94.9%** (IR 0.44 / RGB 1.15), Bland–Altman bias −0.12 [−2.67, 2.44] |
+| 경보 > 4 s | dev 사건 recall 3/12 (25%), 오경보 36.2/h · test 오경보 12.6/h → **실용 수준 아님** |
+| 처리 시간 | ROI crop flow 13.6 ms/frame (중앙), 검출 0.91 s/회 (1 s마다) |
+
+**실패하거나 건너뛴 것 / 계획과 달라진 것**
+- **D019 (계획 밖 수정)**: flow를 속도 그대로 쓰면 FFT가 호흡수 2배(고조파)를 골라 dev MAE 7.5. 누적합(변위)으로 고쳐 2.05. 실험 4개 전에 dev만 보고 고친 설계 수정 → 보고서에 밝혀 둠
+- **경보 성능 낮음**: 숨 피크 F1 0.5. 숨 F1 낮은 34클립 중 21개는 PCA 부호 때문에 위상이 반대 (실패 분석)
+- 배경 보정은 효과 없음 (변위 신호에서 α ≈ 0.01)
+- ROI 육안 검수: 지시대로 건너뜀 ("검출률 기반 평가, 육안 검수는 미실시"로 보고서·EXPERIMENTS에 기록). 15개 샘플은 `outputs/figures/overlay_step3_grid_sample15.png`에 있음 (Claude는 열지 않음)
+- 960x540 해상도 비교 생략 (D020), AIR-400 평가 안 함 (D018), 5번째 파라미터(피크 prominence) 튜닝 안 함
+- test 평가 1회 재실행: 첫 실행 때 요약 저장이 상세 결과 파일을 덮어써서 이름만 고치고 같은 설정으로 다시 실행 (수치 동일, EXPERIMENTS에 기록)
+- **streamlit 미설치** (패키지 설치는 사용자 승인 필요) → 앱은 가짜 streamlit 모듈로 세 탭 코드가 끝까지 도는지만 테스트함 (`tests/test_app_smoke.py`). 실제 화면은 아직 확인 안 됨
+
+**직접 해야 하는 것**
+1. streamlit 설치 후 앱 확인: `$env:TEMP='D:\Cache\tmp'; $env:TMP='D:\Cache\tmp'; pip install streamlit` → `streamlit run app/streamlit_app.py` (약 60 MB). 발표 시연은 "프레임 표시" 체크박스를 끈 상태로
+2. `docs/REPORT.md` 3.2절 **강의 토픽 이름을 실제 강의 주차·토픽에 맞게 수정** (일반적인 CV 강의 기준으로 적어 둠)
+3. 보고서 저자·학번, AIR-125 원 논문(Manne et al.) 서지사항 보완
+4. 슬라이드 제작 (`docs/SLIDES_OUTLINE.md` 14장 목차, 그림은 `outputs/figures/sig_*`만). 파이프라인 도식은 새로 그려야 함
+5. (선택) ROI 15개 샘플 육안 확인 — 이상하면 보고서 한계에 추가
+6. 데스크톱: 옛 `feat/7-air-loader-gt` 로컬 브랜치 삭제 (push 금지)
+
+
 ## 로드맵
 | Phase | 내용 | 완료 기준 | 상태 |
 |---|---|---|---|
 | 0 기반 | 폴더 구조, venv, 문서, 지침, 지표 모듈 | `check_environment.py` 통과, pytest 통과, 첫 커밋 | ✅ (#1, #2·#3 남음) |
 | 1 데이터 확보 | 약관 확인, AIR-125(dev) 다운로드, split | DATASET.md 약관 기록, AIR-125 로컬 확보, splits.yaml | ✅ (#4, #5) |
 | 2 데이터 분석 | 구조 확인, 로더, GT 시각화 | 영상 1개 + GT 파형을 같은 시간축에 그린 그림 | ✅ (#6 #7 #8, PR #14) |
-| 3 Baseline | ROI → Optical Flow → 필터 → FFT → RR | GT 대비 MAE 계산 (exp001) | ⬜ |
-| 4 확장 | 검출/추적/자세/이상 감지 중 선택 | 선택한 기능별 실험 1개 이상 | ⬜ |
-| 5 통합·평가 | 데모, 비교표, 보고서 | 데모 영상 + 보고서 | ⬜ |
+| 3 Baseline | ROI → Optical Flow → 필터 → FFT → RR | GT 대비 MAE 계산 | ✅ (#12 exp001, #13 exp002~005, PR #15 #16) |
+| 4 확장 | 검출/추적/자세/이상 감지 중 선택 | 선택한 기능별 실험 1개 이상 | ✅ 검출(YOLO ROI) + 긴 숨 간격 경보 (exp006) |
+| 5 통합·평가 | 데모, 비교표, 보고서 | 데모 영상 + 보고서 | 🟡 앱·보고서 초안·슬라이드 목차 완료, 앱 실제 화면·슬라이드 제작 남음 |
 
 ## 현재 상태
 - Phase 0 (2026-12-11, #1 닫힘, 커밋 `ceb1d4f`)
@@ -42,18 +75,17 @@
   - exp000 (laptop-MX250): 480x270 RTF 2.0~2.9, 960x540 RTF 0.54~0.80 (D013 보강)
   - 문서: DATASET 구조 확정·한계 6개, DECISIONS D011~D014, EXPERIMENTS, #12·#13 메모
 
-## ⏯ 재개 방법 (2026-12-11 14:40, 노트북 종료 전, 마감 23:00, D018 축소 범위)
-- 브랜치: `feat/12-roi`(PR #15 draft, Step 3) ← `exp/13-rr-estimation`(PR #16 draft, Step 4, 지금 작업 브랜치)
-- ROI 검출 68/99 완료, 캐시 `D:/Cache/ism/roi/*.json`. 다시 실행하면 캐시된 클립은 건너뜀 (남은 31개 약 35분):
-  `$env:YOLO_CONFIG_DIR='D:\Cache\ultralytics'; python -u experiments/exp001_roi_detection.py > D:/Cache/tmp/exp001.log`
-- 그다음: `python scripts/make_roi_review.py` (검수 15개 → 사용자 ok/ng) → `python scripts/extract_motion.py` (30~50분) → `python experiments/exp002_rr_experiments.py` → `--final` (S05 1회) → 문서
-- 승인 대기: streamlit 설치(약 60 MB), 피크 prominence를 S01~S04로 정하는 5번째 파라미터 추가 여부
+- Step 3~5 (2026-12-11 오후, 노트북, D018 축소 범위, 사용자 취침 중 자동 진행)
+  - Step 3 (#12, PR #15): `ism.detection.roi` (D015~D017), exp001 99클립. 육안 검수 미실시
+  - Step 4 (#13, PR #16): ROI crop flow `ism.motion.flow` (480x270 기준, D020), `ism.respiration.rr` (PCA, 변위 D019, 대역통과, FFT/피크, bg 보정, 경보), `scripts/extract_motion.py`, exp002~005, test S05
+  - Step 5: exp006 경보, `scripts/analyze_failures.py`, Streamlit 3탭 `app/streamlit_app.py`, `docs/REPORT.md`, `docs/SLIDES_OUTLINE.md`
 
-## 다음 작업
-1. **Step 3 (#12, 브랜치 `feat/12-roi`)**: YOLO body/face 검출 → torso ROI·배경 ROI (`src/ism/detection/roi.py`), dev 99개 검출률, 육안 검수(overlay는 사용자만 봄), 2 s 잡음이 배경 ROI에도 있는지 (#12 배경 메모)
-2. **Step 4 (#13)**: FFT(A) vs 피크 간격(B), `rate_errors` + `breath_matching`, 480x270 vs 960x540 → D013 확정. **flow는 ROI crop에만 계산 → 해상도별 시간 재측정** (#13 ROI crop 메모), 배경 빼기 보정 후보
-- 데스크톱: 옛 `feat/7-air-loader-gt` 삭제(원격 브랜치가 지워져서 push하면 거부되지 않고 새로 생김), exp000 desktop-RTX2070 행 추가
-- 남은 Phase 0: #3 프로젝트 방향·마감 결정 (#2는 노트북분 완료, 데스크톱 E: 분 남음)
+## 다음 작업 (마감 후 또는 시간이 남으면)
+1. 앱 실제 화면 확인 (streamlit 설치 승인 필요)
+2. 숨 위상 부호 결정 규칙 (들숨 방향을 몸 box·머리 방향 기하로 정하기) → 숨 F1·경보 개선 후보
+3. AIR-400 test 평가 (D009 원안), 960x540 비교 (D013)
+- 데스크톱: 옛 `feat/7-air-loader-gt` 삭제, exp000 desktop-RTX2070 행 추가
+- 남은 Phase 0: #3 프로젝트 방향 결정 (사실상 (A) 호흡 추정 중심으로 진행됨)
 
 ## 사용자 결정 필요
 - 프로젝트 방향: (A) AIR-400 호흡 추정을 정량 핵심 실험 + 다인원/자세는 정성 데모, (B) 다인원 낮잠 모니터링 메인 + 평가 데이터 별도 확보

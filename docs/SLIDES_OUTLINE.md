@@ -15,10 +15,10 @@
 | 7 | 강의 토픽 ↔ 구현 | 색공간·피라미드·median·YOLO/NMS·기하·Optical flow·PCA·FFT·필터·배경 모델링 | REPORT 3.2 표 |
 | 8 | ROI 검출 결과 | body 98.5%, face 64% (IR 56%), jitter 10.7→5.2 px, 육안 검수 미실시 | exp001 표 |
 | 9 | 발견: flow는 속도다 (D019) | 속도 신호 → 2차 고조파 → 호흡수 2배. 누적합(변위)으로 dev MAE 7.5 → 2.1 | 전후 비교 (DECISIONS D019 수치) |
-| 10 | 실험 4개 (dev) | ROI 3종 / bg on·off / FFT vs 피크 / 창 10·20·30 s, 선택된 설정 | `sig_step4_experiments.png` |
-| 11 | test S05 결과 | MAE, Acc@3, IR/RGB, Bland–Altman | `sig_step4_test_bland_altman.png`, `sig_step4_test_example.png` |
-| 12 | 긴 숨 간격 경보 | dev 사건 recall·오경보/h, test 오경보/h. 숨 피크 과검출이 경보를 막는 구조 | `sig_step5_alarm_timeline_dev.png` |
-| 13 | 실패 분석과 한계 | 오차 큰 클립의 공통점, test 1명, GT 진폭 없음, 육안 검수 미실시 | `sig_step5_failure.png` |
+| 10 | 실험 4개 (dev) | torso 2.35 < official 2.97 < body 3.33 / bg 효과 없음 / FFT 2.35 < 피크 3.32 / 30 s 2.35 < 20 s 2.59 < 10 s 3.04 → torso·bg off·FFT·30 s | `sig_step4_experiments.png` |
+| 11 | test S05 결과 | MAE 0.77 bpm, Acc@3 94.9% (IR 0.44 / RGB 1.15), Bland–Altman bias −0.12 [−2.67, 2.44]. 아기 1명이라는 단서 | `sig_step4_test_bland_altman.png`, `sig_step4_test_example.png` |
+| 12 | 긴 숨 간격 경보 | dev recall 3/12, 오경보 36/h, test 오경보 12.6/h → 실용 수준 아님, 피크 민감도는 두 오류를 맞바꿀 뿐 | `sig_step5_alarm_timeline_dev.png` |
+| 13 | 실패 분석과 한계 | 단일 원인 없음(상관 ρ 절댓값 ≤ 0.21), 숨 위상 부호 문제 21/34클립, test 1명, GT 진폭 없음, 육안 검수 미실시 | `sig_step5_failure.png` |
 | 14 | 데모와 정리 | Streamlit 3탭(모니터·분석·실험 결과) 시연, 배운 점, 다음 단계(AIR-400, 960x540, 자세 추정) | 앱 화면 (프레임 표시 끔) |
 
 ## 발표 메모
