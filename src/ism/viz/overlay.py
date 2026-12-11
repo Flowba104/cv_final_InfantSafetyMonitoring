@@ -12,7 +12,8 @@ import numpy as np
 from ism.motion.flow import FARNEBACK
 
 # RGB. 몸 = 파랑, 얼굴 = 노랑, torso = 초록, 배경 = 회색
-COLORS = {"body": (40, 110, 255), "face": (255, 215, 0), "torso": (0, 200, 80), "bg": (170, 170, 170)}
+COLORS = {"body": (40, 110, 255), "face": (255, 215, 0), "torso": (0, 200, 80), "bg": (170, 170, 170),
+          "official": (230, 60, 200)}
 
 
 def scale_box(box, s: float):
@@ -34,9 +35,9 @@ def _int_box(box, shape) -> tuple[int, int, int, int] | None:
 
 
 def draw_boxes(img, boxes: dict, thickness: int = 2):
-    """boxes = {"body"|"face"|"torso"|"bg": box 또는 None} → 색 박스 + 이름표."""
+    """boxes = {"body"|"face"|"torso"|"bg"|"official": box 또는 None} → 색 박스 + 이름표."""
     out = img.copy()
-    for name in ("bg", "body", "torso", "face"):
+    for name in ("bg", "body", "official", "torso", "face"):
         b = boxes.get(name)
         ib = None if b is None else _int_box(b, out.shape)
         if ib is None:
