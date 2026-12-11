@@ -8,6 +8,7 @@
 |---|---|---|---|---|---|---|
 | exp000 | 2026-12-11 | laptop-MX250 | Farneback 해상도별 속도 | ms/frame, RTF | 480x270 33~35 ms (RTF 2.0~2.9), 960x540 125 ms (RTF 0.54~0.80) | 완료 |
 | step2-gt | 2026-12-11 | laptop-MX250 | AIR-125 dev GT 분석 (데이터 분석, 알고리즘 실험 아님) | RR 분포, 긴 간격 | RR 17.5~42.7, <15 bpm 0%, >5 s 간격 3 | 완료 |
+| exp001 | 2026-12-11 | laptop-MX250 | ROI 검출 (YOLOv8m body + yolov8n-face) 99클립 | 검출률, jitter | body 98.5%, face 64.4% (IR 56% / RGB 89%), jitter 10.7→5.2 px | 완료 (육안 검수 미실시) |
 
 ---
 
@@ -48,3 +49,24 @@
 - 해석: 30 s 창 RR은 긴 간격을 평균으로 지운다 (6.7 s 간격이 있는 클립도 15 bpm 미만 창 0). 3 s 기준은 RR이 낮은 S01(중앙 20 bpm = 3 s 간격)에서 정상 호흡까지 세므로 "긴 간격" 기준은 4~5 s가 적절
 - 이상 사례: 없음 (NaN 창 0)
 - 다음 단계: 예측 쪽 숨 시점 → `breath_matching`, (B) 피크 간격 방식 (#13)
+
+### exp001 — ROI 검출 dev+test 99클립 (2026-12-11)
+- 질문: 공식 COCO YOLOv8m(person)과 yolov8n-face로 AIR-125 영유아 몸·얼굴을 얼마나 안정적으로 찾는가. torso/official/bg ROI가 만들어지는가
+- 데이터: air125 S01~S05 99클립 (S05는 test지만 검출 파라미터는 공식 코드 값 그대로라 튜닝 없음, D018)
+- 기기: laptop-MX250 (CPU torch, 배터리 → 15:00 이후 AC)
+- 조건: D015~D017. 1 s마다 검출(body conf 0.25, face conf 0.5 + 4방향 회전), median 5 + 선형 보간
+- 결과 (`outputs/metrics/step3_roi_stats.json`, `exp001_roi_detection.json`):
+
+  | | 전체 | IR (74) | RGB (25) |
+  |---|---|---|---|
+  | body 검출률 평균 | 98.5% | 98.2% | 99.3% |
+  | face 검출률 평균 | 64.4% | 56.0% | 89.2% |
+  | face < 50% 클립 | 35 | 33 | 2 |
+  | torso fallback(가운데 50%) 프레임 비율 | 19.2% | 25.7% | 0% |
+  | 검출 box jitter 중앙값 (원시 → 평활) | 10.7 → 5.2 px | 10.2 → 5.0 | 23.3 → 5.6 |
+  | bg_ok (몸 밖에 배경 box) | 74/99 | 54/74 | 20/25 |
+  - 피험자별 face 검출률: S01 97%, S02 37%, S03 47%, S04 50%, S05 86%. body < 90% 클립은 S02/006~010 5개뿐
+  - 검출 1회(body + face×4) 중앙값 0.91 s, p95 1.38 s (최댓값 938 s는 노트북 절전 구간이라 제외)
+- 해석: 몸은 공식 COCO 모델로도 거의 항상 잡힌다. 얼굴은 IR에서 절반 정도만 잡혀 torso 규칙이 자주 fallback으로 간다 → torso와 몸 전체의 차이가 IR에서 작아질 수 있음 (exp002에서 확인)
+- **육안 검수는 미실시** (마감, 사용자 결정). 15개 샘플(`scripts/make_roi_review.py`, `overlay_step3_grid_sample15.png`)은 만들었지만 확인하지 않음 → ROI 품질은 검출률·jitter 수치로만 판단
+- 다음 단계: ROI crop flow → 호흡수 실험 (exp002~005)

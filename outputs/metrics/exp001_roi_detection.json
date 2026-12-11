@@ -1,0 +1,35 @@
+{
+  "exp_id": "exp001_roi_detection",
+  "timestamp": "2026-12-11T15:17:46",
+  "params": {
+    "body_weights": "air400_roi/yolov8m.pt",
+    "face_weights": "air400_roi/yolov8n-face.pt",
+    "every_s": 1.0,
+    "conf_body": 0.25,
+    "conf_face": 0.5,
+    "iou": 0.7,
+    "imgsz": 640,
+    "median_k": 5,
+    "torso_keep_len": 0.6,
+    "torso_keep_width": 0.7,
+    "fallback_frac": 0.5,
+    "official_alpha": 0.2,
+    "device": "laptop-MX250",
+    "n_clips": 99
+  },
+  "metrics": {
+    "all_n_clips": 99,
+    "all_body_rate_mean": 0.9847656896837225,
+    "all_face_rate_mean": 0.6438513299914195,
+    "all_clips_body_rate_lt_0.9": 5,
+    "all_clips_face_rate_lt_0.5": 35,
+    "all_body_conf_mean": 0.7548253886298851,
+    "all_face_conf_mean": 0.6495064466612999,
+    "all_jitter_raw_px_median": 10.677298930108288,
+    "all_jitter_smooth_px_median": 5.168223103602551,
+    "all_frac_fallback_mean": 0.1919191919191919,
+    "all_bg_ok": 74,
+    "detect_mean_ms": 1089.047560312174,
+    "detect_p95_ms": 1375.2787750005152
+  }
+}
