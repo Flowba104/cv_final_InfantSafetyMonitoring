@@ -26,6 +26,8 @@
 - test 평가 1회 재실행: 첫 실행 때 요약 저장이 상세 결과 파일을 덮어써서 이름만 고치고 같은 설정으로 다시 실행 (수치 동일, EXPERIMENTS에 기록)
 - **streamlit 미설치** (패키지 설치는 사용자 승인 필요) → 앱은 가짜 streamlit 모듈로 세 탭 코드가 끝까지 도는지만 테스트함 (`tests/test_app_smoke.py`). 실제 화면은 아직 확인 안 됨
 
+**추가 (21:50, #20)**: **5명 교차검증 (exp007, leave-one-subject-out)** — 빠진 아기 MAE **2.04 ± 1.06 bpm**, Acc@3 78.5 ± 14.7% (S01 2.00 / S02 1.82 / S03 1.85 / S04 3.72 / S05 0.77), IR 2.35 / RGB 1.57. 5 fold 모두 같은 설정. REPORT 요약·결과(7.1)·한계를 "test 1명" → "5명 교차검증"으로 수정
+
 **추가 (21:40, #21)**: PR #19(영상 탭) merge. 앱 UI 영어 정리(제목 Infant Safety Monitoring, 탭 Live Monitor / Video / Analysis / Experiments / Alert Cases, 상태 Long Breath Interval Alert · Breathing Normal · Signal Unreliable, RR 표시 `RR 24.1 bpm (GT 23.8)`, 앱 면책 문구 삭제 — REPORT에는 유지). **Alert Cases 탭**: 사례 표 → 행 선택/대표 사례 버튼 → 앞뒤 5 s 구간 재생(영상 탭 재생기 공용) + 경보 띠 그래프. 사례 목록 `step5_alert_cases.json`. AppTest 무예외
 
 **추가 (16:20, #18)**: streamlit 1.68.0 설치(사용자 승인), 앱에 **영상 탭** 추가 — 클립 재생/프레임 이동, 박스(몸 파랑·얼굴 노랑·torso 초록·배경 회색), torso flow HSV/화살표, 얼굴 블러, 신호 그래프 + 현재 위치 + GT impulse + 예측/GT 호흡수. AppTest 무예외, 재생 약 실시간. 화면은 사용자가 확인 (Claude는 프레임을 열지 않음)

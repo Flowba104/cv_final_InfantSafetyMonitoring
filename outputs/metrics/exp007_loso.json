@@ -1,0 +1,403 @@
+{
+  "params": {
+    "signal": "disp",
+    "band_hz": [
+      0.25,
+      1.5
+    ],
+    "step_s": 1.0,
+    "prominence_k": 0.5,
+    "alarm_gap_s": 4.0,
+    "event_tol_s": 2.0,
+    "breath_tol_s": 0.5,
+    "scale": 0.25,
+    "grid": {
+      "roi": [
+        "torso",
+        "official",
+        "body"
+      ],
+      "signal": [
+        "disp",
+        "vel"
+      ],
+      "method": [
+        "fft",
+        "peak"
+      ],
+      "win_s": [
+        10.0,
+        20.0,
+        30.0
+      ]
+    },
+    "base": {
+      "roi": "torso",
+      "bg": false,
+      "signal": "disp",
+      "method": "fft",
+      "win_s": 30.0
+    },
+    "selection": "train subject-mean MAE, tie → Acc@3"
+  },
+  "summary": {
+    "mae_mean": 2.035697035593283,
+    "mae_sd": 1.0624450476447838,
+    "acc3_mean": 0.7846794538426394,
+    "acc3_sd": 0.1466851669919789,
+    "pooled_mae_bpm": 2.1488138318852075,
+    "pooled_acc_within_3bpm": 0.7696610727212899,
+    "by_modality": {
+      "IR": {
+        "n_clips": 74,
+        "pooled_mae_bpm": 2.3460173213608337,
+        "pooled_acc_within_3bpm": 0.7539752650176679,
+        "subject_mean_mae": 2.012044635209521,
+        "subject_sd_mae": 1.3245305484057586,
+        "n_subjects": 5
+      },
+      "RGB": {
+        "n_clips": 25,
+        "pooled_mae_bpm": 1.5727251865009273,
+        "pooled_acc_within_3bpm": 0.8154838709677419,
+        "subject_mean_mae": 1.8427148378782456,
+        "subject_sd_mae": 1.1738382051216658,
+        "n_subjects": 3
+      }
+    },
+    "n_unique_configs_evaluated": 7,
+    "runtime_s": 5.1
+  },
+  "folds": [
+    {
+      "test_subject": "S01",
+      "n_test_clips": 21,
+      "chosen": {
+        "roi": "torso",
+        "bg": false,
+        "signal": "disp",
+        "method": "fft",
+        "win_s": 30.0
+      },
+      "trace": [
+        {
+          "variable": "roi",
+          "scores": {
+            "torso": 2.043,
+            "official": 2.081,
+            "body": 2.43
+          },
+          "chosen": "torso"
+        },
+        {
+          "variable": "signal",
+          "scores": {
+            "disp": 2.043,
+            "vel": 5.328
+          },
+          "chosen": "disp"
+        },
+        {
+          "variable": "method",
+          "scores": {
+            "fft": 2.043,
+            "peak": 2.314
+          },
+          "chosen": "fft"
+        },
+        {
+          "variable": "win_s",
+          "scores": {
+            "10.0": 2.457,
+            "20.0": 2.244,
+            "30.0": 2.043
+          },
+          "chosen": 30.0
+        }
+      ],
+      "test": {
+        "mae_bpm": 2.0045063046618443,
+        "rmse_bpm": 4.094402497388081,
+        "bias_bpm": 1.1114565397553895,
+        "acc_within_3bpm": 0.8018433179723502,
+        "breath_f1": 0.547486033519553,
+        "n_windows": 651
+      },
+      "test_by_modality": {
+        "IR": {
+          "n_clips": 10,
+          "mae_bpm": 2.9130818567402326,
+          "acc_within_3bpm": 0.7193548387096774
+        },
+        "RGB": {
+          "n_clips": 11,
+          "mae_bpm": 1.178528530045129,
+          "acc_within_3bpm": 0.8768328445747801
+        }
+      },
+      "dev_chosen_mae_bpm": 2.0045063046618443
+    },
+    {
+      "test_subject": "S02",
+      "n_test_clips": 15,
+      "chosen": {
+        "roi": "torso",
+        "bg": false,
+        "signal": "disp",
+        "method": "fft",
+        "win_s": 30.0
+      },
+      "trace": [
+        {
+          "variable": "roi",
+          "scores": {
+            "torso": 2.089,
+            "official": 2.784,
+            "body": 2.919
+          },
+          "chosen": "torso"
+        },
+        {
+          "variable": "signal",
+          "scores": {
+            "disp": 2.089,
+            "vel": 7.287
+          },
+          "chosen": "disp"
+        },
+        {
+          "variable": "method",
+          "scores": {
+            "fft": 2.089,
+            "peak": 3.288
+          },
+          "chosen": "fft"
+        },
+        {
+          "variable": "win_s",
+          "scores": {
+            "10.0": 2.681,
+            "20.0": 2.243,
+            "30.0": 2.089
+          },
+          "chosen": 30.0
+        }
+      ],
+      "test": {
+        "mae_bpm": 1.822337744504062,
+        "rmse_bpm": 2.8364814384172674,
+        "bias_bpm": -0.23973403040162394,
+        "acc_within_3bpm": 0.7935483870967742,
+        "breath_f1": 0.4140030441400305,
+        "n_windows": 465
+      },
+      "test_by_modality": {
+        "IR": {
+          "n_clips": 10,
+          "mae_bpm": 1.1344781142211298,
+          "acc_within_3bpm": 0.9451612903225807
+        },
+        "RGB": {
+          "n_clips": 5,
+          "mae_bpm": 3.198057005069927,
+          "acc_within_3bpm": 0.49032258064516127
+        }
+      },
+      "dev_chosen_mae_bpm": 1.822337744504062
+    },
+    {
+      "test_subject": "S03",
+      "n_test_clips": 19,
+      "chosen": {
+        "roi": "torso",
+        "bg": false,
+        "signal": "disp",
+        "method": "fft",
+        "win_s": 30.0
+      },
+      "trace": [
+        {
+          "variable": "roi",
+          "scores": {
+            "torso": 2.081,
+            "official": 2.741,
+            "body": 3.121
+          },
+          "chosen": "torso"
+        },
+        {
+          "variable": "signal",
+          "scores": {
+            "disp": 2.081,
+            "vel": 6.584
+          },
+          "chosen": "disp"
+        },
+        {
+          "variable": "method",
+          "scores": {
+            "fft": 2.081,
+            "peak": 2.814
+          },
+          "chosen": "fft"
+        },
+        {
+          "variable": "win_s",
+          "scores": {
+            "10.0": 2.589,
+            "20.0": 2.267,
+            "30.0": 2.081
+          },
+          "chosen": 30.0
+        }
+      ],
+      "test": {
+        "mae_bpm": 1.8539942722844998,
+        "rmse_bpm": 2.860174951076461,
+        "bias_bpm": -0.8289278427732644,
+        "acc_within_3bpm": 0.8318425760286225,
+        "breath_f1": 0.4857142857142857,
+        "n_windows": 559
+      },
+      "test_by_modality": {
+        "IR": {
+          "n_clips": 19,
+          "mae_bpm": 1.8539942722844998,
+          "acc_within_3bpm": 0.8318425760286225
+        }
+      },
+      "dev_chosen_mae_bpm": 1.8539942722844998
+    },
+    {
+      "test_subject": "S04",
+      "n_test_clips": 25,
+      "chosen": {
+        "roi": "torso",
+        "bg": false,
+        "signal": "disp",
+        "method": "fft",
+        "win_s": 30.0
+      },
+      "trace": [
+        {
+          "variable": "roi",
+          "scores": {
+            "torso": 1.614,
+            "official": 2.094,
+            "body": 2.302
+          },
+          "chosen": "torso"
+        },
+        {
+          "variable": "signal",
+          "scores": {
+            "disp": 1.614,
+            "vel": 5.637
+          },
+          "chosen": "disp"
+        },
+        {
+          "variable": "method",
+          "scores": {
+            "fft": 1.614,
+            "peak": 2.584
+          },
+          "chosen": "fft"
+        },
+        {
+          "variable": "win_s",
+          "scores": {
+            "10.0": 2.122,
+            "20.0": 1.746,
+            "30.0": 1.614
+          },
+          "chosen": 30.0
+        }
+      ],
+      "test": {
+        "mae_bpm": 3.722730015456625,
+        "rmse_bpm": 5.196484668102173,
+        "bias_bpm": -2.557674162865298,
+        "acc_within_3bpm": 0.5470967741935484,
+        "breath_f1": 0.6545454545454545,
+        "n_windows": 775
+      },
+      "test_by_modality": {
+        "IR": {
+          "n_clips": 25,
+          "mae_bpm": 3.722730015456625,
+          "acc_within_3bpm": 0.5470967741935484
+        }
+      },
+      "dev_chosen_mae_bpm": 3.722730015456625
+    },
+    {
+      "test_subject": "S05",
+      "n_test_clips": 19,
+      "chosen": {
+        "roi": "torso",
+        "bg": false,
+        "signal": "disp",
+        "method": "fft",
+        "win_s": 30.0
+      },
+      "trace": [
+        {
+          "variable": "roi",
+          "scores": {
+            "torso": 2.351,
+            "official": 2.974,
+            "body": 3.326
+          },
+          "chosen": "torso"
+        },
+        {
+          "variable": "signal",
+          "scores": {
+            "disp": 2.351,
+            "vel": 8.047
+          },
+          "chosen": "disp"
+        },
+        {
+          "variable": "method",
+          "scores": {
+            "fft": 2.351,
+            "peak": 3.322
+          },
+          "chosen": "fft"
+        },
+        {
+          "variable": "win_s",
+          "scores": {
+            "10.0": 3.04,
+            "20.0": 2.589,
+            "30.0": 2.351
+          },
+          "chosen": 30.0
+        }
+      ],
+      "test": {
+        "mae_bpm": 0.774916841059383,
+        "rmse_bpm": 1.3099497659714616,
+        "bias_bpm": -0.1152625753253809,
+        "acc_within_3bpm": 0.9490662139219015,
+        "breath_f1": 0.4507658643326039,
+        "n_windows": 589
+      },
+      "test_by_modality": {
+        "IR": {
+          "n_clips": 10,
+          "mae_bpm": 0.435938917345115,
+          "acc_within_3bpm": 0.9741935483870968
+        },
+        "RGB": {
+          "n_clips": 9,
+          "mae_bpm": 1.1515589785196807,
+          "acc_within_3bpm": 0.921146953405018
+        }
+      },
+      "dev_chosen_mae_bpm": 0.774916841059383
+    }
+  ]
+}
