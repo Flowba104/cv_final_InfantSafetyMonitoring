@@ -5,7 +5,7 @@
 |---|---|---|---|
 | 0 기반 | 폴더 구조, venv, 문서, 지침, 지표 모듈 | `check_environment.py` 통과, pytest 통과, 첫 커밋 | ✅ (#1, #2·#3 남음) |
 | 1 데이터 확보 | 약관 확인, AIR-125(dev) 다운로드, split | DATASET.md 약관 기록, AIR-125 로컬 확보, splits.yaml | ✅ (#4, #5) |
-| 2 데이터 분석 | 구조 확인, 로더, GT 시각화 | 영상 1개 + GT 파형을 같은 시간축에 그린 그림 | ⬜ |
+| 2 데이터 분석 | 구조 확인, 로더, GT 시각화 | 영상 1개 + GT 파형을 같은 시간축에 그린 그림 | ✅ (PR #14 merge 대기) |
 | 3 Baseline | ROI → Optical Flow → 필터 → FFT → RR | GT 대비 MAE 계산 (exp001) | ⬜ |
 | 4 확장 | 검출/추적/자세/이상 감지 중 선택 | 선택한 기능별 실험 1개 이상 | ⬜ |
 | 5 통합·평가 | 데모, 비교표, 보고서 | 데모 영상 + 보고서 | ⬜ |
@@ -34,16 +34,20 @@
     - **#13 코멘트**: 예측 RR을 FFT 방식 vs 피크 간격 방식으로 비교, `breath_matching` F1, 불규칙·긴 호흡 간격 예: S02/008
   - 노트북 환경 (laptop-MX250): E: 없음, C: 여유 2.7 GB → Python 3.11.9 `D:/Python311`, venv `D:/Environments/ism`, 캐시 `D:/Cache/*` (setx, #2 노트북분), 데이터 `D:/Datasets/AIR125` (sha256 일치, CRC OK, 234개 압축 해제), pytest 21 passed
 
-## 다음 작업 (Step 2, 브랜치 `feat/7-air-loader-gt`, PR #14, #6·#7·#8)
-1. **로더** (#7): `src/ism/io/`에 AIR-125 로더 (영상 + HDF5, fps는 영상 기준, RGB/IR 판정) + 합성 데이터 테스트. `filename` key와 영상 파일명 일치, 프레임 수 = GT 길이 확인
-2. **GT 분석** (#6): D012 정의는 확정. impulse와 `respiration` 피크 관계를 노트북에서 다시 확인하고, dev 99개의 GT RR 수치(최대 42.7 등)를 재확인
-3. **통계**: 창별 RR_gt 분포, **15 bpm 미만 창 비율**, **긴 호흡 간격(impulse 간격 > 3/4/5 s) 횟수·비율**(클립·피험자·IR/RGB별)
-4. **`breath_matching` 지표**: 예측 숨 시점 vs GT impulse를 허용 오차 안에서 1:1 매칭 → P/R/F1, 평균 시간 오차. `ism.metrics` + `tests/test_metrics.py` + METRICS.md
-5. **동기 시각화** (#8): 움직임 신호와 GT 파형·impulse를 같은 시간축에 (IR 1, RGB 1), `outputs/figures/sig_step2_*`
-6. **해상도 벤치마크** (exp000): Farneback ms/frame, 원본·960x540·480x270, **laptop-MX250 기준으로 기록**
-7. **문서**: DATASET(구조 확정·한계), DECISIONS(D011~), METRICS, EXPERIMENTS, PROGRESS
-8. **Step 3·4 이슈 메모**: #12 GOP 60 bpm 확인(재현 결과), #13 FFT vs 피크 간격 비교(통계 결과 반영)
-- 남은 Phase 0: #2 데스크톱 쪽 캐시 환경변수(E:), #3 프로젝트 방향·마감 결정
+- Step 2 구현 (2026-12-11, 노트북, PR #14 draft → merge 대기)
+  - 로더 `src/ism/io/air.py` (D011): dev 99/99 GT 길이 = 프레임 수, 채도로 IR 74 / RGB 25
+  - 지표 `windowed_rates_from_events`(D012 GT RR), `breath_matching` (METRICS.md), stss 키프레임 파서 `keyframe_indices`. pytest 28 passed
+  - GT 분석 `scripts/analyze_air125_gt.py`: impulse = 숨 마커(2375/2375), `respiration` = impulse × 고정 커널 (D014). 창 RR 17.5~42.7, <15 bpm 0%, 간격 >3/4/5 s = 217/12/3
+  - 동기 시각화 `scripts/plot_sync_step2.py` (#8): **GOP 12(60 bpm 원인 아님), 2 s 주기 전역 스파이크(60/99 클립) → 30/60/90 bpm 빗살** (#12 정정 코멘트)
+  - exp000 (laptop-MX250): 480x270 RTF 2.0~2.9, 960x540 RTF 0.54~0.80 (D013 보강)
+  - 문서: DATASET 구조 확정·한계 6개, DECISIONS D011~D014, EXPERIMENTS, #12·#13 메모
+
+## 다음 작업
+1. **PR #14 리뷰 후 merge 승인** (#6 #7 #8 닫힘)
+2. **Step 3 (#12)**: 2 s 아티팩트 대응 비교(스파이크 프레임 보간 / 전역 flow 제거) → ROI 방식 결정 → 480x270 움직임 신호 함수 + 합성 테스트. 깨끗한 대조군: S01-IR, S05-IR
+3. **Step 4 (#13)**: FFT(A) vs 피크 간격(B), `rate_errors` + `breath_matching`, 480x270 vs 960x540 → D013 확정
+- 데스크톱: 옛 `feat/7-air-loader-gt` 삭제(push 금지), exp000을 desktop-RTX2070 행으로 추가 측정
+- 남은 Phase 0: #3 프로젝트 방향·마감 결정 (#2는 노트북분 완료, 데스크톱 E: 분 남음)
 
 ## 사용자 결정 필요
 - 프로젝트 방향: (A) AIR-400 호흡 추정을 정량 핵심 실험 + 다인원/자세는 정성 데모, (B) 다인원 낮잠 모니터링 메인 + 평가 데이터 별도 확보
