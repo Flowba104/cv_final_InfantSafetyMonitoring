@@ -1,0 +1,31 @@
+{
+  "day": {
+    "clip": "S05/001",
+    "modality": "RGB",
+    "mae_bpm": 0.47690442318683113,
+    "breath_f1": 1.0,
+    "face_rate": 1.0,
+    "n_candidates": 21,
+    "rank_sum": 2
+  },
+  "night": {
+    "clip": "S03/017",
+    "modality": "IR",
+    "mae_bpm": 0.23415581241871433,
+    "breath_f1": 1.0,
+    "face_rate": 0.9836065573770492,
+    "n_candidates": 36,
+    "rank_sum": 8
+  },
+  "noise": {
+    "clip": "S03/011",
+    "modality": "IR",
+    "mae_vel_bpm": 26.859661147286797,
+    "mae_disp_bpm": 2.843589860777725,
+    "comb2s_torso": 0.13740572309933774,
+    "comb2s_threshold_p75": 0.11108743081084817,
+    "n_candidates": 25,
+    "breath_f1": 0.3846153846153846,
+    "face_rate": 0.9672131147540983
+  }
+}

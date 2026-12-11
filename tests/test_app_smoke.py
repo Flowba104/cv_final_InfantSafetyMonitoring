@@ -39,6 +39,9 @@ class FakeSt(types.ModuleType):
     def tabs(self, names):
         return [nullcontext() for _ in names]
 
+    def container(self, **k):
+        return nullcontext()
+
     def columns(self, spec):
         return [self] * (spec if isinstance(spec, int) else len(spec))
 
@@ -57,7 +60,11 @@ class FakeSt(types.ModuleType):
         return options[0]
 
     def radio(self, label, options, index=0, key=None, **k):
-        return options[index]
+        return self.overrides.get(key, options[index])
+
+    @property
+    def sidebar(self):
+        return self
 
     def checkbox(self, label, value=False, key=None, **k):
         return self.overrides.get(key, value)
@@ -112,7 +119,13 @@ def _metrics(tmp: Path):
            "exp002_roi": {"variable": "roi", "chosen": "body", "rows": {"torso": row, "body": row}}}
     (d / "step4_rr_results.json").write_text(json.dumps(res), encoding="utf-8")
     (d / "step4_test_S05.json").write_text(json.dumps(row), encoding="utf-8")
+    one = {"clip": "S01/001", "mae_bpm": 1.0, "breath_f1": 0.9, "face_rate": 1.0, "n_candidates": 1}
+    demo = {"day": one, "night": one, "noise": {**one, "mae_vel_bpm": 9.0, "mae_disp_bpm": 1.0, "comb2s_threshold_p75": 0.1}}
+    (d / "step6_demo_clips.json").write_text(json.dumps(demo), encoding="utf-8")
     return d
+
+
+PAGES = ["Demo Reel", "How It Works", "Live Monitor", "Alert Cases", "Experiment Cases", "Experiments", "Analysis", "Video"]
 
 
 @pytest.mark.parametrize("with_metrics,play", [(False, False), (True, True)])
@@ -120,10 +133,12 @@ def test_app_runs_all_tabs(tmp_path, monkeypatch, with_metrics, play):
     local = _make_cache(tmp_path)
     monkeypatch.setenv("ISM_LOCAL_CONFIG", str(local))
     monkeypatch.setenv("ISM_METRICS_DIR", str(_metrics(tmp_path) if with_metrics else tmp_path / "none"))
-    fake = FakeSt({"mon_play": play, "vid_play": play, "ac_play": play})
+    fake = FakeSt({"mon_play": play, "vid_play": play, "ac_auto": play, "ac_loop": False, "dr_auto": play, "dr_loop": False, "hw_auto": play, "hw_loop": False})
     monkeypatch.setitem(sys.modules, "streamlit", fake)
     monkeypatch.setattr("time.sleep", lambda s: None)
-    runpy.run_path(str(APP), run_name="__main__")
+    for page in PAGES:                                       # 사이드바 메뉴: 화면마다 따로 실행
+        fake.overrides["page"] = page
+        runpy.run_path(str(APP), run_name="__main__")
     assert fake.calls.count("line_chart") >= 4                  # 모니터 1+ / 분석 4
     assert "altair_chart" in fake.calls and "error" not in fake.calls   # 영상 탭: 신호 그래프, 영상 열기 성공
     assert fake.calls.count("image") >= (20 if play else 2)     # Video + Alert Cases 프레임 (재생 시 여러 장)
@@ -131,6 +146,7 @@ def test_app_runs_all_tabs(tmp_path, monkeypatch, with_metrics, play):
     assert "button" in fake.calls                               # Alert Cases 대표 사례 버튼
     assert "metric" in fake.calls
     if with_metrics:
+        assert fake.calls.count("markdown") >= 3                # Demo Reel 제목·설명
         assert fake.calls.count("dataframe") >= 4               # ROI 위치 + exp001 + exp002 + test
     else:
         assert fake.calls.count("info") >= 2                    # 실험 결과 없음 안내
