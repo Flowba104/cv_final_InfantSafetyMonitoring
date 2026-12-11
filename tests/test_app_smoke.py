@@ -39,6 +39,9 @@ class FakeSt(types.ModuleType):
     def tabs(self, names):
         return [nullcontext() for _ in names]
 
+    def container(self, **k):
+        return nullcontext()
+
     def columns(self, spec):
         return [self] * (spec if isinstance(spec, int) else len(spec))
 
@@ -116,6 +119,9 @@ def _metrics(tmp: Path):
            "exp002_roi": {"variable": "roi", "chosen": "body", "rows": {"torso": row, "body": row}}}
     (d / "step4_rr_results.json").write_text(json.dumps(res), encoding="utf-8")
     (d / "step4_test_S05.json").write_text(json.dumps(row), encoding="utf-8")
+    one = {"clip": "S01/001", "mae_bpm": 1.0, "breath_f1": 0.9, "face_rate": 1.0, "n_candidates": 1}
+    demo = {"day": one, "night": one, "noise": {**one, "mae_vel_bpm": 9.0, "mae_disp_bpm": 1.0, "comb2s_threshold_p75": 0.1}}
+    (d / "step6_demo_clips.json").write_text(json.dumps(demo), encoding="utf-8")
     return d
 
 
@@ -140,6 +146,7 @@ def test_app_runs_all_tabs(tmp_path, monkeypatch, with_metrics, play):
     assert "button" in fake.calls                               # Alert Cases 대표 사례 버튼
     assert "metric" in fake.calls
     if with_metrics:
+        assert fake.calls.count("markdown") >= 3                # Demo Reel 제목·설명
         assert fake.calls.count("dataframe") >= 4               # ROI 위치 + exp001 + exp002 + test
     else:
         assert fake.calls.count("info") >= 2                    # 실험 결과 없음 안내

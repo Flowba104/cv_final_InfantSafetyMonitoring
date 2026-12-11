@@ -540,12 +540,13 @@ def case_sentence(row, r: dict, impulse, fs: float) -> str:
     return f"숨 쉬는데 알림 ({why})"
 
 
-def demo_chart(r: dict, impulse, fs: float, lo: int, hi: int, i: int):
-    """시연용 그래프: 물결(가슴 움직임) + 점(실제 숨) + 빨간 띠(알림) + 현재 위치선. 범례 한국어."""
+def demo_chart(r: dict, impulse, fs: float, lo: int, hi: int, i: int, bands_on: bool = True, height: int = 340):
+    """시연용 그래프: 물결(가슴 움직임) + 점(실제 숨) + 빨간 띠(알림, bands_on) + 현재 위치선. 범례 한국어."""
     import altair as alt
     t0, t1 = lo / fs, hi / fs
     x = alt.X("t:Q", title="시간 (초)", scale=alt.Scale(domain=[t0, t1], nice=False))
-    color = alt.Color("범례:N", scale=alt.Scale(domain=DEMO_LEGEND, range=["#257de0", "#f47230", "#d62728"]),
+    k = 3 if bands_on else 2
+    color = alt.Color("범례:N", scale=alt.Scale(domain=DEMO_LEGEND[:k], range=["#257de0", "#f47230", "#d62728"][:k]),
                       legend=alt.Legend(title=None, orient="top", labelFontSize=13, symbolSize=150))
     idx = np.arange(lo, hi + 1)
     line = alt.Chart(pd.DataFrame({"t": idx / fs, "y": r["signal"][lo:hi + 1], "범례": DEMO_LEGEND[0]})).mark_line(
@@ -554,11 +555,28 @@ def demo_chart(r: dict, impulse, fs: float, lo: int, hi: int, i: int):
     pts = alt.Chart(pd.DataFrame({"t": imp / fs, "y": r["signal"][imp], "범례": DEMO_LEGEND[1]})).mark_circle(
         size=140, opacity=1).encode(x=x, y="y:Q", color=color)
     bands = [{"t": max(a / fs, t0), "t2": min(b / fs, t1), "범례": DEMO_LEGEND[2]}
-             for a, b in to_segments(r["alarm_pred"]) if b > lo and a <= hi]
+             for a, b in to_segments(r["alarm_pred"]) if bands_on and b > lo and a <= hi]
     rect = alt.Chart(pd.DataFrame(bands, columns=["t", "t2", "범례"])).mark_rect(opacity=0.25).encode(
         x=x, x2="t2:Q", color=color)
     now = alt.Chart(pd.DataFrame({"t": [i / fs]})).mark_rule(color="#191919", strokeWidth=2, strokeDash=[4, 3]).encode(x=x)
-    return alt.layer(rect, line, pts, now).properties(height=340)
+    return alt.layer(rect, line, pts, now).properties(height=height)
+
+
+def wave_chart(sig, impulse, fs: float, lo: int, hi: int, i: int | None, title: str, color: str = "#257de0",
+               height: int = 150, points: bool = True):
+    """물결 하나 + (실제 숨 점) + (현재 위치선). 여러 개를 alt.vconcat으로 위아래 비교할 때 쓴다."""
+    import altair as alt
+    x = alt.X("t:Q", title="시간 (초)", scale=alt.Scale(domain=[lo / fs, hi / fs], nice=False))
+    idx = np.arange(lo, hi + 1); sig = np.asarray(sig, float)
+    layers = [alt.Chart(pd.DataFrame({"t": idx / fs, "y": sig[lo:hi + 1]})).mark_line(color=color, strokeWidth=2).encode(
+        x=x, y=alt.Y("y:Q", axis=None))]
+    if points:
+        imp = np.asarray(impulse, int); imp = imp[(imp >= lo) & (imp <= hi)]
+        layers.append(alt.Chart(pd.DataFrame({"t": imp / fs, "y": sig[imp]})).mark_circle(
+            size=110, color="#f47230", opacity=1).encode(x=x, y="y:Q"))
+    if i is not None:
+        layers.append(alt.Chart(pd.DataFrame({"t": [i / fs]})).mark_rule(color="#191919", strokeDash=[4, 3]).encode(x=x))
+    return alt.layer(*layers).properties(height=height, title=alt.TitleParams(title, anchor="start", fontSize=13))
 
 
 def banner_html(alert: bool) -> str:
@@ -568,15 +586,20 @@ def banner_html(alert: bool) -> str:
 
 
 def case_player(stem: str, roi: dict, r: dict, impulse, fs: float, n: int, lo: int, hi: int, blur: bool, auto: bool,
-                loop: bool, speed: float, slider_key: str):
+                loop: bool, speed: float, slider_key: str, chart_fn=None, banner_on: bool = True, info_fn=None,
+                note: str = "이 그래프는 가슴 움직임(물결)과 실제 숨(점), 알림이 켜진 구간(빨간 띠), 지금 보는 위치(점선)를 보여줍니다.",
+                flow_mode: str = "Off", boxes=("body", "face", "torso")):
     """시연용 구간 재생: 왼쪽 영상(크게, 위에 상태 배너), 오른쪽 그래프. 원본 mp4를 순서대로 읽어 표시만 함 (파일 저장 없음).
     auto면 구간을 자동 재생(loop면 최대 DEMO_LOOPS번 반복), 아니면 슬라이더로 프레임 이동."""
     import cv2
     s = DISP_W / float(roi.get("frame_shape", [1080, 1920])[1])
+    chart_fn = chart_fn or (lambda i: demo_chart(r, impulse, fs, lo, hi, i))
+    info_box = st.empty() if info_fn else None
     left, right = st.columns([3, 2])
     banner, img_box = left.empty(), left.empty()
     chart_box = right.empty()
-    right.caption("이 그래프는 가슴 움직임(물결)과 실제 숨(점), 알림이 켜진 구간(빨간 띠), 지금 보는 위치(점선)를 보여줍니다.")
+    if note:
+        right.caption(note)
     path = VIDEO_ROOT / stem.split("_")[1] / f"{stem.split('_')[2]}.mp4"
     cap = cv2.VideoCapture(str(path))
     if not cap.isOpened():
@@ -584,18 +607,29 @@ def case_player(stem: str, roi: dict, r: dict, impulse, fs: float, n: int, lo: i
         return
 
     def show(i: int, img, chart: bool):
-        banner.markdown(banner_html(bool(r["alarm_pred"][i])), unsafe_allow_html=True)
+        if banner_on:
+            banner.markdown(banner_html(bool(r["alarm_pred"][i])), unsafe_allow_html=True)
         img_box.image(img, caption=f"{label(stem)} · {i / fs:.1f} s", width="stretch")
         if chart:
-            chart_box.altair_chart(demo_chart(r, impulse, fs, lo, hi, i), width="stretch")
+            chart_box.altair_chart(chart_fn(i), width="stretch")
+            if info_box is not None:
+                with info_box.container():
+                    info_fn(i)
 
     def frames(a: int, b: int):
-        cap.set(cv2.CAP_PROP_POS_FRAMES, a)
+        cap.set(cv2.CAP_PROP_POS_FRAMES, max(0, a - 1))
+        prev = None
+        if a > 0:                                               # flow 화살표용 직전 프레임
+            ok, fr = cap.read()
+            if ok:
+                prev = cv2.cvtColor(cv2.resize(fr, (DISP_W, int(round(fr.shape[0] * s))), interpolation=cv2.INTER_AREA),
+                                    cv2.COLOR_BGR2GRAY)
         for i in range(a, b + 1):
             ok, fr = cap.read()
             if not ok:
                 return
-            yield i, compose_frame(fr, None, i, roi, s, blur, "Off", 0.05, ("body", "face", "torso"))[0]
+            img, prev, _ = compose_frame(fr, prev, i, roi, s, blur, flow_mode, 0.05, boxes)
+            yield i, img
 
     if not auto:
         i_sel = st.slider("Frame", lo, hi, lo, 1, key=slider_key)
@@ -662,3 +696,103 @@ if page == "Alert Cases":
             if blur and np.isnan(np.array(roi["face"], float)).all():
                 st.warning("이 클립은 얼굴이 검출되지 않아 블러를 적용할 수 없습니다.")
             case_player(row["stem"], roi, r, impulse, fs, n, lo, hi, blur, auto, loop, speed, f"ac_i_{k}")
+
+
+# ---------------------------------------------------------------- Demo Reel (#26)
+def find_case(df: pd.DataFrame, clip: str, kind: str):
+    sub = df[df["Clip"].str.startswith(clip) & (df["kind"] == kind)]
+    return None if sub.empty else df.loc[sub["Gap (s)"].idxmax()]
+
+
+def middle_range(fs: float, n: int, sec: float = 10.0) -> tuple[int, int]:
+    lo = max(0, int(n / 2 - sec / 2 * fs))
+    return lo, min(n - 1, lo + int(sec * fs))
+
+
+def reel_scenes(dc: dict | None, df: pd.DataFrame) -> list[dict]:
+    """장면 6개. 1~3은 scripts/select_demo_clips.py의 수치 기준, 4~6은 Alert Cases 대표 사례."""
+    sc = []
+    if dc:
+        d, g, z = dc["day"], dc["night"], dc["noise"]
+        sc += [{"title": "낮: 잘 되는 장면 (RGB)", "clip": d["clip"], "mode": "normal",
+                "desc": "가슴·배 물결의 꼭대기가 실제 숨(점)과 거의 겹칩니다. 예측 호흡수가 정답과 거의 같습니다",
+                "basis": f"선택 근거: RGB · 얼굴 검출 ≥ 90%인 {d['n_candidates']}클립 중 오차 순위 + 숨 맞춤 순위 합 최소 "
+                         f"(MAE {d['mae_bpm']:.2f} bpm, 숨 맞춤 F1 {d['breath_f1']:.2f}, 얼굴 {d['face_rate']:.0%})"},
+               {"title": "밤: 적외선(IR)에서도 된다", "clip": g["clip"], "mode": "normal",
+                "desc": "색이 없는 적외선 영상에서도 가슴·배 움직임으로 숨을 잡습니다",
+                "basis": f"선택 근거: IR · 얼굴 검출 ≥ 90%인 {g['n_candidates']}클립 중 오차 순위 + 숨 맞춤 순위 합 최소 "
+                         f"(MAE {g['mae_bpm']:.2f} bpm, 숨 맞춤 F1 {g['breath_f1']:.2f}, 얼굴 {g['face_rate']:.0%})"},
+               {"title": "잡음을 이긴 장면: 적분 전 → 후", "clip": z["clip"], "mode": "noise",
+                "desc": "적분 전(위)은 2초 주기 압축 잡음에 흔들리고, 적분 후(아래)는 숨 물결만 남습니다",
+                "basis": f"선택 근거: 2초 잡음 지표 상위 25%(≥ {z['comb2s_threshold_p75']:.3f})인 {z['n_candidates']}클립 중 "
+                         f"적분 전 → 후 오차가 가장 많이 줄어든 클립 (MAE {z['mae_vel_bpm']:.1f} → {z['mae_disp_bpm']:.1f} bpm)"}]
+    for clip, kind, title in (("S04/015", "detected", "숨 멈춤 → 알림"), ("S04/010", "missed", "한계: 놓친 장면"),
+                              ("S02/014", "false_alarm", "한계: 헛경보")):
+        row = find_case(df, clip, kind)
+        if row is not None:
+            sc.append({"title": title, "clip": clip, "mode": "alert", "row": row,
+                       "desc": None if kind == "detected" else None, "basis": None})
+    return sc
+
+
+if page == "Demo Reel":
+    if not stems:
+        st.warning(NO_CACHE)
+    else:
+        cc = chosen_config()
+        scenes = reel_scenes(read_json(METRICS / "step6_demo_clips.json"), alert_cases(tuple(sorted(cc.items()))))
+        if not scenes:
+            st.info("Run `python scripts/select_demo_clips.py` first")
+        else:
+            ss = st.session_state
+            b0, b1, b2 = st.columns([1, 1, 3])
+            if b0.button("◀ Prev", key="dr_prev", width="stretch"):
+                ss["dr_scene"] = (ss.get("dr_scene", 0) - 1) % len(scenes)
+            if b1.button("Next scene ▶", key="dr_next", width="stretch", type="primary"):
+                ss["dr_scene"] = (ss.get("dr_scene", 0) + 1) % len(scenes)
+            k = int(ss.get("dr_scene", 0)) % len(scenes); scn = scenes[k]
+            o0, o1, o2 = b2.columns(3)
+            auto = o0.checkbox("Auto play", value=True, key="dr_auto")
+            loop = o1.checkbox("Loop", value=True, key="dr_loop", help=f"최대 {DEMO_LOOPS}번 반복")
+            blur = o2.checkbox("Face blur", value=True, key="dr_blur")
+            stem = "air125_" + scn["clip"].replace("/", "_")
+            roi, m, impulse = load(stem)
+            fs, n = float(m["fps"]), int(m["n_frames"])
+            r = analyze_clip(m, impulse, fs, n, cc["roi"], cc["bg"], cc["method"], cc["win_s"],
+                             alarm_gap_s=ALARM_GAP_S, event_tol_s=EVENT_TOL_S)
+            if scn["mode"] == "alert":
+                lo, hi = demo_range(scn["row"], fs, n)
+                desc = case_sentence(scn["row"], r, impulse, fs)
+            else:
+                lo, hi = middle_range(fs, n)
+                desc = scn["desc"]
+            st.markdown(f"## {k + 1}/{len(scenes)} · {scn['title']}")
+            body = st.container()
+            st.markdown(f"#### {desc}")
+            if scn["basis"]:
+                st.caption(scn["basis"])
+            if scn["mode"] == "noise":
+                rv = analyze_clip(m, impulse, fs, n, cc["roi"], cc["bg"], cc["method"], cc["win_s"], signal="vel")
+
+                def chart_fn(i, rv=rv, r=r):
+                    import altair as alt
+                    return alt.vconcat(wave_chart(rv["signal"], impulse, fs, lo, hi, i, "적분 전 (flow 속도 그대로)", "#8e5bd8"),
+                                       wave_chart(r["signal"], impulse, fs, lo, hi, i, "적분 후 (누적합 = 변위)"))
+            elif scn["mode"] == "alert":
+                chart_fn = None
+            else:
+                def chart_fn(i, r=r):
+                    return demo_chart(r, impulse, fs, lo, hi, i, bands_on=False)
+
+            def info(i, r=r):
+                pr, gt = rate_at(r, i / fs)
+                cols = st.columns(3 if scn["mode"] == "noise" else 2)
+                cols[0].metric("RR (estimated)", f"{fmt(pr, '.1f')} bpm")
+                cols[1].metric("GT (ground truth)", f"{fmt(gt, '.1f')} bpm")
+                if scn["mode"] == "noise":
+                    cols[2].metric("RR before integration", f"{fmt(rate_at(rv, i / fs)[0], '.1f')} bpm")
+
+            with body:
+                case_player(stem, roi, r, impulse, fs, n, lo, hi, blur, auto, loop, 1.0, f"dr_i_{k}", chart_fn=chart_fn,
+                            banner_on=scn["mode"] == "alert", info_fn=info,
+                            note="물결 = 가슴 움직임, 점 = 실제 숨, 점선 = 지금 위치" + (", 빨간 띠 = 알림" if scn["mode"] == "alert" else ""))
