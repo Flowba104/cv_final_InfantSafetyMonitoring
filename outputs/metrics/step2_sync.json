@@ -1,0 +1,67 @@
+{
+  "params": {
+    "size": [
+      240,
+      135
+    ],
+    "roi_frac": 0.5,
+    "farneback": {
+      "pyr_scale": 0.5,
+      "levels": 3,
+      "winsize": 15,
+      "iterations": 3,
+      "poly_n": 5,
+      "poly_sigma": 1.2,
+      "flags": 0
+    },
+    "band_hz": [
+      0.25,
+      2.6
+    ],
+    "device": "laptop-MX250"
+  },
+  "clips": {
+    "S01/001": {
+      "modality": "RGB",
+      "fps": 15.0,
+      "gt_clip_rr_bpm": 23.79310344827586,
+      "gop_frames": 12,
+      "gop_bpm": 75.0,
+      "diff_at_keyframes_mean": 0.6444024907260202,
+      "diff_elsewhere_mean": 0.12157561750428326,
+      "fft_peak_bpm": {
+        "diff": 149.96337890625,
+        "flow_y": 102.392578125,
+        "flow_y_band_0.25_1.5": 89.6484375
+      }
+    },
+    "S01/007": {
+      "modality": "RGB",
+      "fps": 15.0,
+      "gt_clip_rr_bpm": 19.93006993006993,
+      "gop_frames": 12,
+      "gop_bpm": 75.0,
+      "diff_at_keyframes_mean": 0.5458962639109698,
+      "diff_elsewhere_mean": 0.09256927588996765,
+      "fft_peak_bpm": {
+        "diff": 29.8828125,
+        "flow_y": 120.08056640625,
+        "flow_y_band_0.25_1.5": 89.97802734375
+      }
+    },
+    "S02/008": {
+      "modality": "IR",
+      "fps": 10.0,
+      "gt_clip_rr_bpm": 24.642857142857142,
+      "gop_frames": 12,
+      "gop_bpm": 50.0,
+      "diff_at_keyframes_mean": 0.5146808723489397,
+      "diff_elsewhere_mean": 0.0979280510018215,
+      "fft_peak_bpm": {
+        "diff": 150.0,
+        "flow_y": 22.705078125,
+        "flow_y_band_0.25_1.5": 22.705078125
+      }
+    }
+  }
+}
