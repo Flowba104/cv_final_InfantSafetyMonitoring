@@ -3,7 +3,9 @@
 ## ☀ 일어나서 볼 것 (2026-12-11 16시대 작성, 마감 23:00)
 **완료한 것** (모두 테스트 57 passed, 데이터 파일 검사 0건 확인 후 커밋·push)
 - ROI 검출 99클립 (exp001) → 움직임 캐시 99클립 → dev 실험 4개 (exp002~005) → **S05 test 1회** → 경보 사건 평가 (exp006) → 실패 분석 → Streamlit 앱 3탭 → `docs/REPORT.md` 초안 → `docs/SLIDES_OUTLINE.md`
-- PR #15 (Step 3) · PR #16 (Step 4~5) merge commit 방식 merge (아래 "merge 기록" 참고)
+- PR #15 (Step 3) · PR #16 (Step 4~5) merge commit 방식 merge (아래 "merge 기록")
+- **merge 기록**: PR #15 → main `80ed659` (head `cbc7fe5`, worktree에서 46 passed 확인), PR #16 → main `b1bf396` (base를 main으로 바꾼 뒤 merge, 57 passed). 이슈 #12·#13 자동 닫힘, 결과 코멘트 남김. 브랜치 `feat/12-roi`·`exp/13-rr-estimation` 원격·로컬 삭제
+- 이 기록 자체는 PR `docs/13-progress-merge`로 merge
 
 **핵심 수치**
 | | 값 |
