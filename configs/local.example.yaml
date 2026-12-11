@@ -5,3 +5,4 @@ paths:
   air400: E:/Datasets/AIR400
   air125: E:/Datasets/AIR125
   models: E:/Models
+  cache: E:/Cache/ism    # ROI 검출 캐시 등
