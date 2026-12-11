@@ -120,7 +120,7 @@ def test_app_runs_all_tabs(tmp_path, monkeypatch, with_metrics, play):
     local = _make_cache(tmp_path)
     monkeypatch.setenv("ISM_LOCAL_CONFIG", str(local))
     monkeypatch.setenv("ISM_METRICS_DIR", str(_metrics(tmp_path) if with_metrics else tmp_path / "none"))
-    fake = FakeSt({"mon_play": play, "vid_play": play, "ac_play": play})
+    fake = FakeSt({"mon_play": play, "vid_play": play, "ac_auto": play, "ac_loop": False})
     monkeypatch.setitem(sys.modules, "streamlit", fake)
     monkeypatch.setattr("time.sleep", lambda s: None)
     runpy.run_path(str(APP), run_name="__main__")
